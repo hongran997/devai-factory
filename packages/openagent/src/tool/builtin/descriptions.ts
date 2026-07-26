@@ -1,0 +1,50 @@
+/**
+ * OpenAgent Built-in Tool Descriptions
+ * 内置工具描述收口
+ */
+
+/**
+ * 构建 bash 描述。
+ *
+ * @description 统一命令执行工具说明。
+ * @returns bash 的 description。
+ */
+export function buildBashDescription(): string {
+  return `执行一条 bash 命令并返回输出。用于系统级操作。
+
+重要规则：
+  - 若没有用户明确要求，不允许使用 git reset --hard、git push -f 等强制指令。
+  - 大多数命令默认超时时间为 **2 分钟**。
+  - 对于长时间运行的命令（服务器、watch 进程、开发服务器等），在命令末尾加 '&' 以在后台运行。
+  - 以 '&' 结尾的命令会立即返回，并返回预览 URL（如果适用）。
+  - 常见的开发服务器命令（npm run dev、yarn start 等）会被自动检测并在后台运行。
+  - 基于静默的自动后台化仅适用于被配置为允许该回退的非前台命令，并不会对每条静默命令都生效。
+  - 当你**故意需要等待**时（如 sleep、轮询、限流延迟），请使用 'foreground: true'；前台执行会禁用基于静默的自动后台化。
+  - 当前台命令超时或被中止时，runtime 会使用有界的 SIGTERM → SIGKILL → force-settle 终止流程，保证工具调用本身一定能收敛返回，即使子进程未能干净退出。
+  - 进程清理在 OS 层面是尽力而为；这里的"收敛保证"指的是工具调用会返回，而不是承诺所有子孙进程都已退出。
+
+## 超时规则
+
+| 命令类型 | 最大超时 | 示例 |
+|----------|---------|------|
+| 普通命令（npm、git 等） | **2 分钟** | 超时上限 120000ms |
+| **sleep** 命令 | **60 分钟** | sleep 3600（1 小时）允许 |
+
+## sleep 超时建议
+
+当使用 \`sleep\` 进行轮询或等待时：
+
+| 任务复杂度 | 建议睡眠时长 | 示例 |
+|-----------|------------|------|
+| **简单**（API 轮询、文件检查） | 5-30 秒 | \`sleep 10\` |
+| **中等**（构建、部署等待） | 30 秒 - 5 分钟 | \`sleep 120\`（2 分钟） |
+| **复杂**（CI 流水线、长流程） | 5 - 60 分钟 | \`sleep 1800\`（30 分钟） |
+
+示例：
+  - 普通命令：npm install
+  - 后台命令：npm run dev &
+  - 后台命令：node server.js &
+  - 短等待（sleep）：sleep 10（配合 foreground: true, timeout: 30000）
+  - 长等待（sleep）：sleep 3600（配合 foreground: true, timeout: 3600000）
+  - 在 Windows 上仍使用 sleep 进行等待，不要用 ping 替代 sleep。`
+}
