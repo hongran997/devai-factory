@@ -117,3 +117,31 @@ export function buildWriteDescription(): string {
 - 创建新文件：{"filePath": "/path/to/file.txt", "content": "Hello World"}
 - 覆盖现有文件：{"filePath": "/path/to/existing.txt", "content": "新内容"}`
 }
+
+/**
+ * 构建 glob 描述。
+ *
+ * @description 统一文件模式搜索工具说明。
+ * @returns glob 的 description。
+ */
+export function buildGlobDescription(): string {
+  return `根据 glob 模式搜索文件。用于快速查找文件。
+
+使用说明：
+- pattern：glob 模式，支持通配符（如 "**/*.ts"）
+- path：可选，搜索的起始目录，默认为当前工作目录
+- offset：可选，结果偏移量，用于分页
+- limit：可选，返回结果数量限制，0 表示返回所有匹配
+- sortBy：可选，排序方式（"recent" 或 "path"），默认为 "recent"
+
+glob 模式说明：
+- **：匹配任意层级的目录
+- *：匹配任意字符（不包括路径分隔符）
+- ?：匹配单个字符
+- []：匹配字符集合
+
+示例：
+- 查找所有 TypeScript 文件：{"pattern": "**/*.ts"}
+- 查找 src 目录下的所有 JS 文件：{"pattern": "src/**/*.js"}
+- 按路径排序并限制结果：{"pattern": "**/*.md", "sortBy": "path", "limit": 10}`
+}
