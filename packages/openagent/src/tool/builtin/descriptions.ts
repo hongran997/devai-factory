@@ -48,3 +48,29 @@ export function buildBashDescription(): string {
   - 长等待（sleep）：sleep 3600（配合 foreground: true, timeout: 3600000）
   - 在 Windows 上仍使用 sleep 进行等待，不要用 ping 替代 sleep。`
 }
+
+/**
+ * 构建 codesearch 描述。
+ *
+ * @description 统一代码/文档搜索工具说明。
+ * @returns codesearch 的 description。
+ */
+export function buildCodesearchDescription(): string {
+  return `使用 Exa Code API 搜索编程任务的代码示例与文档。
+
+该工具提供高质量的代码上下文，适用于：
+- 库、SDK 和 API 文档
+- 代码示例和编程模式
+- 框架特定解决方案
+
+使用说明：
+- 可调整 token 数量（1000-50000），聚焦查询用较小值，全面文档用较大值
+- 默认 5000 token，为大多数查询提供平衡的上下文
+- 支持框架、库、API 和编程概念的查询
+
+示例：
+- "React useState hook 示例"
+- "Python pandas 数据框过滤"
+- "Express.js 中间件"
+- "Next.js 部分预渲染配置"`
+}
