@@ -94,3 +94,26 @@ export function buildReadDescription(): string {
 - 读取前100行：{"filePath": "/path/to/file.txt", "limit": 100}
 - 从第50行开始读取50行：{"filePath": "/path/to/file.txt", "offset": 50, "limit": 50}`
 }
+
+/**
+ * 构建 write 描述。
+ *
+ * @description 统一文件写入工具说明。
+ * @returns write 的 description。
+ */
+export function buildWriteDescription(): string {
+  return `写入文件内容。用于创建或覆盖文件。
+
+使用说明：
+- filePath：必须提供文件的绝对路径
+- content：要写入文件的内容
+
+注意事项：
+- 如果文件不存在，会自动创建
+- 如果文件已存在，会覆盖原有内容
+- 会自动创建必要的父目录
+
+示例：
+- 创建新文件：{"filePath": "/path/to/file.txt", "content": "Hello World"}
+- 覆盖现有文件：{"filePath": "/path/to/existing.txt", "content": "新内容"}`
+}
