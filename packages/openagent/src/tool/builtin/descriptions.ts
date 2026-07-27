@@ -145,3 +145,34 @@ glob 模式说明：
 - 查找 src 目录下的所有 JS 文件：{"pattern": "src/**/*.js"}
 - 按路径排序并限制结果：{"pattern": "**/*.md", "sortBy": "path", "limit": 10}`
 }
+
+/**
+ * 构建 grep 描述。
+ *
+ * @description 统一文件内容搜索工具说明。
+ * @returns grep 的 description。
+ */
+export function buildGrepDescription(): string {
+  return `在文件内容中搜索匹配的文本或正则表达式。用于查找代码片段或特定文本。
+
+使用说明：
+- pattern：要搜索的正则表达式模式（或字面文本，设置 isRegexp: false）
+- path：可选，搜索的目录，默认为当前工作目录
+- include：可选，文件模式过滤（如 "*.ts", "*.{ts,tsx}"）
+- isRegexp：可选，是否为正则表达式，默认 true
+- contextLines：可选，显示匹配项前后的上下文行数（类似 grep -C）
+- beforeContext：可选，显示匹配项前的上下文行数（类似 grep -B）
+- afterContext：可选，显示匹配项后的上下文行数（类似 grep -A）
+- offset：可选，跳过前 N 个结果，默认 0
+- limit：可选，返回结果数量限制，默认 250，设为 0 无限制
+- outputMode：可选，输出模式
+  - content：显示匹配的行内容
+  - files/files_with_matches：仅显示文件名
+  - count：显示每个文件的匹配计数
+
+示例：
+- 搜索所有文件中的 "function"：{"pattern": "function"}
+- 仅搜索 TypeScript 文件：{"pattern": "import.*React", "include": "*.ts"}
+- 显示上下文行：{"pattern": "TODO", "contextLines": 3}
+- 仅返回文件名：{"pattern": "bug", "outputMode": "files"}`
+}
