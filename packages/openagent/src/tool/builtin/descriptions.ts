@@ -74,3 +74,23 @@ export function buildCodesearchDescription(): string {
 - "Express.js 中间件"
 - "Next.js 部分预渲染配置"`
 }
+
+/**
+ * 构建 read 描述。
+ *
+ * @description 统一文件读取工具说明。
+ * @returns read 的 description。
+ */
+export function buildReadDescription(): string {
+  return `读取文件内容。用于查看文件的内容。
+
+使用说明：
+- filePath：必须提供文件的绝对路径
+- offset：可选，开始读取的行号（从0开始）
+- limit：可选，要读取的行数，默认有上限限制
+
+示例：
+- 读取整个文件：{"filePath": "/path/to/file.txt"}
+- 读取前100行：{"filePath": "/path/to/file.txt", "limit": 100}
+- 从第50行开始读取50行：{"filePath": "/path/to/file.txt", "offset": 50, "limit": 50}`
+}
