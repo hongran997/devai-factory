@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+  <title>DevAI Factory</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #0f1117;
+      --panel: #1a1d27;
+      --border: #2a2e3d;
+      --text: #e6e8ef;
+      --muted: #8b90a0;
+      --accent: #4f8cff;
+      --accent-dim: rgba(79, 140, 255, 0.15);
+      --user-bubble: #2f6bff;
+      --assistant-bubble: #232837;
+    }
+
+    body {
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== 顶栏 ===== */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    header .logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #4f8cff, #7b5cff);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: #fff;
+    }
+
+    header h1 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    header .agent-count {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
+    /* ===== 主体 ===== */
+    main {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* 左侧角色面板 */
+    #agent-panel {
+      width: 220px;
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 16px 12px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    #agent-panel h2 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      padding-left: 4px;
+    }
+
+    .agent-card {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .agent-card:hover {
+      border-color: var(--accent);
+    }
+
+    .agent-card.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .agent-card .name {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .agent-card .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .agent-card .desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* 右侧聊天区 */
+    #chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    #message-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+    }
+
+    .message {
+      display: flex;
+      margin-bottom: 16px;
+    }
+
+    .message .bubble {
+      max-width: 70%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      line-height: 1.6;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user {
+      justify-content: flex-end;
+    }
+
+    .message.user .bubble {
+      background: var(--user-bubble);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .message.assistant {
+      justify-content: flex-start;
+    }
+
+    .message.assistant .bubble {
+      background: var(--assistant-bubble);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    /* 输入区 */
+    #input-bar {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    #message-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      resize: none;
+      font-family: inherit;
+      line-height: 1.5;
+    }
+
+    #message-input:focus {
+      border-color: var(--accent);
+    }
+
+    #message-input::placeholder {
+      color: var(--muted);
+    }
+
+    #send-btn {
+      padding: 0 22px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    #send-btn:hover {
+      opacity: 0.88;
+    }
+
+    #send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .empty-tip {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+
+    .empty-tip .big {
+      font-size: 15px;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">D</div>
+    <h1>DevAI Factory</h1>
+    <span class="agent-count" id="agent-count">加载中…</span>
+  </header>
+
+  <main>
+    <!-- 左侧角色列表 -->
+    <aside id="agent-panel">
+      <h2>Agents</h2>
+      <div id="agent-list"></div>
+    </aside>
+
+    <!-- 右侧聊天区 -->
+    <section id="chat-area">
+      <div id="message-list">
+        <div class="empty-tip" id="empty-tip">
+          <div class="big">选择一个 Agent 开始对话</div>
+          <div>（LLM 尚未接入，发送暂为占位）</div>
+        </div>
+      </div>
+      <div id="input-bar">
+        <textarea id="message-input" rows="1" placeholder="输入消息…（Enter 发送）"></textarea>
+        <button id="send-btn">发送</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const api = window.electronAPI
+
+    let agents = []
+    let currentAgent = null
+
+    const agentListEl = document.getElementById("agent-list")
+    const agentCountEl = document.getElementById("agent-count")
+    const messageListEl = document.getElementById("message-list")
+    const emptyTipEl = document.getElementById("empty-tip")
+    const inputEl = document.getElementById("message-input")
+    const sendBtn = document.getElementById("send-btn")
+
+    // 加载角色列表
+    async function loadAgents() {
+      try {
+        agents = (await api.listAgents()) || []
+        agentCountEl.textContent = agents.length + " 个 Agent"
+        renderAgentList()
+      } catch (err) {
+        agentCountEl.textContent = "加载失败"
+        console.error("listAgents failed:", err)
+      }
+    }
+
+    function renderAgentList() {
+      agentListEl.innerHTML = ""
+      agents.forEach((agent) => {
+        const card = document.createElement("div")
+        card.className = "agent-card"
+        card.innerHTML =
+          '<div class="name"><span class="dot"></span>' + escapeHtml(agent.name) + "</div>" +
+          '<div class="desc">' + escapeHtml(agent.description || agent.role.slice(0, 40)) + "</div>"
+        card.addEventListener("click", () => selectAgent(agent))
+        agentListEl.appendChild(card)
+      })
+      if (agents.length > 0 && !currentAgent) {
+        selectAgent(agents[0])
+      }
+    }
+
+    function selectAgent(agent) {
+      currentAgent = agent
+      document.querySelectorAll(".agent-card").forEach((el) => el.classList.remove("active"))
+      const cards = document.querySelectorAll(".agent-card")
+      const idx = agents.findIndex((a) => a.name === agent.name)
+      if (cards[idx]) cards[idx].classList.add("active")
+      clearMessages()
+      addMessage("assistant", "你好，我是 " + agent.name + "。" + (agent.description || "") + " 有什么可以帮你？")
+    }
+
+    function clearMessages() {
+      messageListEl.innerHTML = ""
+      emptyTipEl.style.display = "none"
+    }
+
+    function addMessage(role, text) {
+      const msg = document.createElement("div")
+      msg.className = "message " + role
+      const bubble = document.createElement("div")
+      bubble.className = "bubble"
+      bubble.textContent = text
+      msg.appendChild(bubble)
+      messageListEl.appendChild(msg)
+      messageListEl.scrollTop = messageListEl.scrollHeight
+    }
+
+    // 发送（占位：LLM 尚未接入）
+    function sendMessage() {
+      const text = inputEl.value.trim()
+      if (!text || !currentAgent) return
+      inputEl.value = ""
+      addMessage("user", text)
+      addMessage("assistant", "（LLM 尚未接入，这条消息暂时没有真实回复。选择当前角色：" + currentAgent.name + "）")
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div")
+      div.textContent = str == null ? "" : String(str)
+      return div.innerHTML
+    }
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault()
+        sendMessage()
+      }
+    })
+    sendBtn.addEventListener("click", sendMessage)
+
+    loadAgents()
+  </script>
+</body>
+</html>

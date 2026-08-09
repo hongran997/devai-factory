@@ -9,6 +9,7 @@ let isQuitting = false
 const agentRegistry = createDefaultRegistry()
 
 const PRELOAD_PATH = path.join(__dirname, "../preload/index.js")
+const RENDERER_PATH = path.join(__dirname, "../../src/renderer/index.html")
 
 function createTrayIcon(): Electron.NativeImage {
   // 生成一个 16x16 的蓝色方块作为临时图标
@@ -72,7 +73,7 @@ function createWindow(): void {
     },
   })
 
-  win.loadURL("https://www.baidu.com")
+  win.loadFile(RENDERER_PATH)
 
   // 关闭时隐藏到托盘，而不是退出
   win.on("close", (event) => {
