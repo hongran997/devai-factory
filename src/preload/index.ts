@@ -12,4 +12,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("show-save-dialog", options),
 
   getSystemInfo: () => ipcRenderer.invoke("get-system-info"),
+
+  listAgents: () => ipcRenderer.invoke("list-agents"),
+
+  getAgent: (name: string) => ipcRenderer.invoke("get-agent", name),
 })

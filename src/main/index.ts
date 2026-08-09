@@ -1,8 +1,12 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } from "electron"
 import * as path from "path"
+import { createDefaultRegistry } from "../agent"
 
 let tray: Tray | null = null
 let isQuitting = false
+
+// Agent 注册表实例：应用生命周期内保持单例
+const agentRegistry = createDefaultRegistry()
 
 const PRELOAD_PATH = path.join(__dirname, "../preload/index.js")
 
@@ -99,6 +103,14 @@ function registerIpcHandlers(): void {
       electronVersion: process.versions.electron,
       nodeVersion: process.versions.node,
     }
+  })
+
+  ipcMain.handle("list-agents", () => {
+    return agentRegistry.list()
+  })
+
+  ipcMain.handle("get-agent", (_event, name: string) => {
+    return agentRegistry.get(name) ?? null
   })
 }
 
