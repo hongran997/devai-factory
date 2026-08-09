@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.js.map
+
+# Electron 调试日志
+debug.log
+*.log

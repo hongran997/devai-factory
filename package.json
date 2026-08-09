@@ -3,10 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "main": "dist/main/index.js",
+  "workspaces": [
+    "packages/openagent"
+  ],
   "scripts": {
-    "dev": "tsc && electron .",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build:openagent": "npm run build --prefix packages/openagent",
+    "dev": "npm run build:openagent && tsc && electron .",
+    "build": "npm run build:openagent && tsc",
+    "typecheck": "npm run build:openagent && tsc --noEmit"
   },
   "devDependencies": {
     "electron": "^33.0.0",
