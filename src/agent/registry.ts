@@ -7,9 +7,36 @@
  * - 用 Map 做内存存储，简单直接，适合初学者理解
  * - 把"存"和"取"封装成 registry 模式，
  *   以后想换成数据库存储只需要改这一个文件
- * - 预设了几个常用 Agent，方便测试
+ * - 预设角色来自 DEFAULT_AGENTS_CONFIG（Team Leader / Developer），方便测试
  */
 import type { AgentRuntimeConfig } from "./types"
+import { DEFAULT_AGENTS_CONFIG } from "./default-agent-config"
+
+/**
+ * 默认运行时模型配置。
+ *
+ * 接入 registry 时给角色统一绑定一个默认模型；
+ * 后续可按角色 / 任务复杂度细化（见 model-selector.ts）。
+ */
+const DEFAULT_MODEL: AgentRuntimeConfig["model"] = {
+  providerId: "openai",
+  modelId: "gpt-4",
+  capabilities: ["reasoning", "coding"],
+}
+
+/**
+ * 把预置 Agent 展示配置（AgentConfig）转成运行时配置（AgentRuntimeConfig）。
+ *
+ * - name 使用角色标识（id），与 agent-swarms 的 AgentRoleName 对应
+ * - role 直接复用角色的 systemPrompt
+ */
+function toRuntimeConfig(config: (typeof DEFAULT_AGENTS_CONFIG)[number]): AgentRuntimeConfig {
+  return {
+    name: config.id,
+    role: config.systemPrompt,
+    model: DEFAULT_MODEL,
+  }
+}
 
 /**
  * Agent 注册表类
@@ -65,54 +92,21 @@ export class AgentRegistry {
 }
 
 /**
- * 创建一个包含常用预设 Agent 的注册表
+ * 创建一个包含预置 Agent 角色的注册表
  *
- * 预设了 3 个 Agent：
- * 1. assistant —— 通用助手，适合日常对话
- * 2. code-reviewer —— 代码审查员，用强模型 + 低温
- * 3. fast-helper —— 快速助手，用低成本模型
+ * 预置角色来自 DEFAULT_AGENTS_CONFIG：
+ * 1. TEAM_LEADER —— 团队负责人，负责拆解任务并委派给各专业 Agent
+ * 2. DEVELOPER —— 开发者，负责按契约与测试实现生产代码
  *
- * 为什么预设这 3 个？
- * 覆盖了最常见的三种使用场景：
- * - 通用（assistant）
- * - 专业（code-reviewer，需要高准确性）
- * - 快速（fast-helper，需要低成本）
+ * 角色定义（含 systemPrompt）维护在 default-agent-config.ts / agent-prompts.ts，
+ * 这里只负责注册，不重复维护角色内容。
  */
 export function createDefaultRegistry(): AgentRegistry {
   const registry = new AgentRegistry()
 
-  registry.register({
-    name: "assistant",
-    role: "你是一个有用的AI助手，请帮助用户解决问题。",
-    model: {
-      providerId: "openai",
-      modelId: "gpt-4",
-      capabilities: ["reasoning", "coding"],
-    },
-    temperature: 0.7,
-  })
-
-  registry.register({
-    name: "code-reviewer",
-    role: "你是资深代码审查员，仔细检查代码中的bug和安全隐患。",
-    model: {
-      providerId: "openai",
-      modelId: "gpt-4",
-      capabilities: ["reasoning", "coding"],
-    },
-    temperature: 0.1, // 低温，更保守准确
-  })
-
-  registry.register({
-    name: "fast-helper",
-    role: "你是一个快速响应助手，擅长回答简单问题。",
-    model: {
-      providerId: "openai",
-      modelId: "gpt-3.5-turbo",
-      capabilities: ["fast", "cheap"],
-    },
-    temperature: 0.8,
-  })
+  for (const config of DEFAULT_AGENTS_CONFIG) {
+    registry.register(toRuntimeConfig(config))
+  }
 
   return registry
 }
