@@ -38,14 +38,16 @@ export type ModelCapability =
   | "cheap"       // 低成本
 
 /**
- * Agent 定义 —— 一个 AI 助手的完整配置
+ * Agent 运行时配置 —— 一个 AI 助手的完整配置
  *
  * 为什么这样设计：
  * 把 Agent 定义和 Agent 执行分开。
  * 定义只是"配置"，不包含任何运行逻辑。
  * 这样方便序列化（存数据库）和复用。
+ *
+ * 注意：AgentRole/AgentConfig（含 icon/color 的展示定义）见 default-agent-config.ts。
  */
-export interface AgentConfig {
+export interface AgentRuntimeConfig {
   /** Agent 的唯一名字，比如 "code-reviewer"、"bug-fixer" */
   name: string
   /** 角色描述 —— 作为 system prompt 的核心内容 */

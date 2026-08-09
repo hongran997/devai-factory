@@ -9,7 +9,7 @@
  *   以后想换成数据库存储只需要改这一个文件
  * - 预设了几个常用 Agent，方便测试
  */
-import type { AgentConfig } from "./types"
+import type { AgentRuntimeConfig } from "./types"
 
 /**
  * Agent 注册表类
@@ -17,17 +17,17 @@ import type { AgentConfig } from "./types"
  * 面试可以提：
  * - 这里用了 Repository 模式（仓储模式）
  * - 当前是内存实现，可以无缝切换到数据库实现
- * - 因为依赖的是 AgentConfig 接口，不是具体实现
+ * - 因为依赖的是 AgentRuntimeConfig 接口，不是具体实现
  */
 export class AgentRegistry {
   /** 内部存储，key=Agent名字，value=Agent配置 */
-  private agents: Map<string, AgentConfig> = new Map()
+  private agents: Map<string, AgentRuntimeConfig> = new Map()
 
   /**
    * 注册一个新的 Agent
    * 如果名字已存在会覆盖，调用前注意检查
    */
-  register(config: AgentConfig): void {
+  register(config: AgentRuntimeConfig): void {
     this.agents.set(config.name, config)
   }
 
@@ -35,7 +35,7 @@ export class AgentRegistry {
    * 根据名字查找 Agent
    * 返回 undefined 表示没找到
    */
-  get(name: string): AgentConfig | undefined {
+  get(name: string): AgentRuntimeConfig | undefined {
     return this.agents.get(name)
   }
 
@@ -43,7 +43,7 @@ export class AgentRegistry {
    * 列出所有已注册的 Agent
    * 返回数组，方便前端渲染列表
    */
-  list(): AgentConfig[] {
+  list(): AgentRuntimeConfig[] {
     return Array.from(this.agents.values())
   }
 
