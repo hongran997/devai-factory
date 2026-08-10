@@ -168,8 +168,21 @@ function registerIpcHandlers(): void {
             event.sender.send("chat-delta", { text: ev.text })
           } else if (ev.type === "tool-call") {
             console.log(`[chat-stream] 工具调用: ${ev.toolName} ${JSON.stringify(ev.args)}`)
+            // 把工具调用推给渲染进程，供页面展示工具调用日志
+            event.sender.send("chat-tool", {
+              type: "tool-call",
+              toolCallId: ev.toolCallId,
+              toolName: ev.toolName,
+              args: ev.args,
+            })
           } else if (ev.type === "tool-result") {
             console.log(`[chat-stream] 工具结果: ${ev.toolName} -> ${JSON.stringify(ev.result)}`)
+            event.sender.send("chat-tool", {
+              type: "tool-result",
+              toolCallId: ev.toolCallId,
+              toolName: ev.toolName,
+              result: ev.result,
+            })
           } else if (ev.type === "finish") {
             console.log(`[chat-stream] 流结束: ${ev.finishReason}`)
           } else if (ev.type === "error") {
