@@ -25,6 +25,9 @@ export const bashTool = defineTool({
         cwd: args.workdir ?? ctx.workingDirectory,
         timeout: args.timeout ?? 120000,
         maxBuffer: 10 * 1024 * 1024,
+        // child_process.exec 在 Windows 默认用 cmd.exe，与工具描述不符，
+        // 显式指定 PowerShell，让 ls / cat / pwd 等别名可用（对模型更友好）
+        ...(process.platform === "win32" ? { shell: "powershell.exe" } : {}),
       })
       const output = [stdout, stderr].filter(Boolean).join("\n").trim()
       return {
