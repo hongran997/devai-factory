@@ -19,6 +19,8 @@ export interface ProviderConfig {
   id: string
   name: string
   type: ProviderType
+  /** 该服务商对应的 API Key 环境变量名 */
+  apiKeyEnv: string
   /** OpenAI 兼容的服务地址（可选，默认官方） */
   baseURL?: string
   /** 模型列表 */
@@ -32,14 +34,23 @@ export function resolveDefaultProviders(): ProviderConfig[] {
       id: "openai",
       name: "OpenAI",
       type: "openai",
+      apiKeyEnv: "OPENAI_API_KEY",
       baseURL: process.env.OPENAI_BASE_URL || undefined,
       models: [{ id: "gpt-4o-mini", name: "GPT-4o mini" }],
     },
+    {
+      id: "deepseek",
+      name: "DeepSeek",
+      type: "openai",
+      apiKeyEnv: "DEEPSEEK_API_KEY",
+      baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1",
+      models: [{ id: "deepseek-chat", name: "DeepSeek Chat" }],
+    },
   ]
 
-  if (!process.env.OPENAI_API_KEY) {
+  if (!providers.some((p) => process.env[p.apiKeyEnv])) {
     console.warn(
-      "[openagent] 未检测到 OPENAI_API_KEY 环境变量，LLM 调用将不可用。请设置 OPENAI_API_KEY 后再使用。"
+      "[openagent] 未检测到任何 Provider 的 API Key（OPENAI_API_KEY / DEEPSEEK_API_KEY），LLM 调用将不可用。"
     )
   }
 
