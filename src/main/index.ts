@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } f
 import * as path from "path"
 import * as fs from "fs"
 import { createDefaultRegistry } from "../agent"
-import { stream, type ChatMessage } from "openagent"
+import { stream, builtinTools, type ChatMessage } from "openagent"
 
 // 加载项目根目录 .env（不覆盖已有环境变量），让 API Key 等配置无需写死
 function loadEnvFile(): void {
@@ -147,15 +147,29 @@ function registerIpcHandlers(): void {
       console.log(`[chat-stream] 收到请求: agent=${payload.agentName}, messages=${payload.messages.length} 条`)
 
       try {
+        // 仅 Developer 角色具备工具能力：读写文件 + 执行命令。
+        // workingDirectory 设为项目根目录，避免模型在错误目录下绕圈找路径；
+        // maxSteps 限制工具循环最大步数，防止模型无限调用。
         const events = await stream({
           system: agent.role,
           messages: payload.messages,
+          ...(payload.agentName === "DEVELOPER"
+            ? {
+                tools: builtinTools,
+                maxSteps: 20,
+                workingDirectory: path.resolve(__dirname, "../.."),
+              }
+            : {}),
         })
         console.log("[chat-stream] LLM 流已建立，开始接收增量…")
 
         for await (const ev of events) {
           if (ev.type === "text-delta") {
             event.sender.send("chat-delta", { text: ev.text })
+          } else if (ev.type === "tool-call") {
+            console.log(`[chat-stream] 工具调用: ${ev.toolName} ${JSON.stringify(ev.args)}`)
+          } else if (ev.type === "tool-result") {
+            console.log(`[chat-stream] 工具结果: ${ev.toolName} -> ${JSON.stringify(ev.result)}`)
           } else if (ev.type === "finish") {
             console.log(`[chat-stream] 流结束: ${ev.finishReason}`)
           } else if (ev.type === "error") {
