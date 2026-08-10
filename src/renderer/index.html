@@ -270,7 +270,7 @@
       <div id="message-list">
         <div class="empty-tip" id="empty-tip">
           <div class="big">选择一个 Agent 开始对话</div>
-          <div>（LLM 尚未接入，发送暂为占位）</div>
+          <div>（需要配置 OPENAI_API_KEY 环境变量）</div>
         </div>
       </div>
       <div id="input-bar">
@@ -285,6 +285,8 @@
 
     let agents = []
     let currentAgent = null
+    let messages = []
+    let isSending = false
 
     const agentListEl = document.getElementById("agent-list")
     const agentCountEl = document.getElementById("agent-count")
@@ -334,6 +336,7 @@
     function clearMessages() {
       messageListEl.innerHTML = ""
       emptyTipEl.style.display = "none"
+      messages = []
     }
 
     function addMessage(role, text) {
@@ -347,14 +350,57 @@
       messageListEl.scrollTop = messageListEl.scrollHeight
     }
 
-    // 发送（占位：LLM 尚未接入）
-    function sendMessage() {
-      const text = inputEl.value.trim()
-      if (!text || !currentAgent) return
-      inputEl.value = ""
-      addMessage("user", text)
-      addMessage("assistant", "（LLM 尚未接入，这条消息暂时没有真实回复。选择当前角色：" + currentAgent.name + "）")
+    function updateLastMessage(text) {
+      const last = messageListEl.querySelector(".message.assistant .bubble:last-child")
+      if (last) {
+        last.textContent = text
+        messageListEl.scrollTop = messageListEl.scrollHeight
+      }
     }
+
+    // 发送：调主进程流式聊天，增量渲染
+    async function sendMessage() {
+      const text = inputEl.value.trim()
+      if (!text || !currentAgent || isSending) return
+      inputEl.value = ""
+      isSending = true
+      sendBtn.disabled = true
+
+      addMessage("user", text)
+      messages.push({ role: "user", content: text })
+
+      // 预置一个空的 assistant 气泡，等待增量填充
+      addMessage("assistant", "")
+      let reply = ""
+
+      try {
+        const result = await api.sendChat({
+          agentName: currentAgent.name,
+          messages: messages,
+        })
+        if (!result.ok) {
+          updateLastMessage("（发送失败：" + result.error + "）")
+        } else {
+          messages.push({ role: "assistant", content: reply })
+        }
+      } catch (err) {
+        updateLastMessage("（调用出错：" + err.message + "）")
+      } finally {
+        isSending = false
+        sendBtn.disabled = false
+      }
+    }
+
+    // 订阅主进程推送的增量
+    api.onChatDelta((data) => {
+      reply += data.text
+      updateLastMessage(reply)
+    })
+
+    // 订阅主进程推送的错误回调
+    api.onChatError((data) => {
+      updateLastMessage("（出错：" + data.message + "）")
+    })
 
     function escapeHtml(str) {
       const div = document.createElement("div")
