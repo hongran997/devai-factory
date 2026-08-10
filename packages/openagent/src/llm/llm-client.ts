@@ -10,6 +10,8 @@
  */
 
 import { resolveDefaultProviders } from "./provider-config"
+import { toAITools } from "../tool/define"
+import type { ToolDefinition } from "../tool/types"
 
 /** 对话消息（对齐 AI SDK 的 core message 精简形态） */
 export interface ChatMessage {
@@ -29,6 +31,12 @@ export interface LLMStreamInput {
   messages: ChatMessage[]
   /** 采样温度 */
   temperature?: number
+  /** 可用工具（模型可自主调用的工具集） */
+  tools?: ToolDefinition[]
+  /** 工具循环最大步数，默认 10 */
+  maxSteps?: number
+  /** 工具默认工作目录（bash 等工具的 cwd 基准） */
+  workingDirectory?: string
 }
 
 /** LLM 流式事件 */
@@ -36,6 +44,8 @@ export type LLMStreamEvent =
   | { type: "text-delta"; text: string }
   | { type: "finish"; finishReason: string }
   | { type: "error"; error: Error }
+  | { type: "tool-call"; toolCallId: string; toolName: string; args: unknown }
+  | { type: "tool-result"; toolCallId: string; toolName: string; result: unknown }
 
 /**
  * 发起 LLM 流式请求
@@ -66,7 +76,7 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
     "spec",
     "return import(spec)"
   ) as (spec: string) => Promise<any>
-  const [{ streamText }, { createOpenAI }] = await Promise.all([
+  const [{ streamText, isStepCount }, { createOpenAI }] = await Promise.all([
     dynamicImport("ai"),
     dynamicImport("@ai-sdk/openai"),
   ])
@@ -81,10 +91,25 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
   }
 
   const result = streamText({
-    model: client(modelId),
+    // 必须用 chat() 走 Chat Completions API（/v1/chat/completions）：
+    // provider 默认调用走 OpenAI Responses API（/v1/responses），DeepSeek 等
+    // OpenAI 兼容服务商不支持，会导致工具调用失效/行为异常
+    model: client.chat(modelId),
     system: input.system,
     messages: input.messages,
     temperature: input.temperature,
+    // 模型可调用的工具（转成 AI SDK 的 Tool 字典格式）
+    ...(input.tools?.length
+      ? {
+          tools: await toAITools(input.tools, {
+            workingDirectory: input.workingDirectory,
+          }),
+        }
+      : {}),
+    // 工具循环停止条件：最多跑 maxSteps 步（AI SDK v7 已移除 maxSteps，
+    // 改用 stopWhen + isStepCount；默认 isStepCount(1) 只会执行一轮工具调用，
+    // 必须显式设大，否则工具执行后模型不会继续总结）
+    stopWhen: isStepCount(input.maxSteps ?? 10),
   })
 
   const fullStream = await result
@@ -96,6 +121,24 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
         switch (part.type) {
           case "text-delta":
             yield { type: "text-delta", text: part.text ?? "" }
+            break
+          case "tool-call":
+            yield {
+              type: "tool-call",
+              toolCallId: part.toolCallId,
+              toolName: part.toolName,
+              // AI SDK v7 的 tool-call part 参数在 input 字段
+              args: part.input,
+            }
+            break
+          case "tool-result":
+            yield {
+              type: "tool-result",
+              toolCallId: part.toolCallId,
+              toolName: part.toolName,
+              // AI SDK v7 的 tool-result part 输出在 output 字段
+              result: part.output,
+            }
             break
           case "finish":
             yield { type: "finish", finishReason: part.finishReason ?? "unknown" }
