@@ -20,7 +20,15 @@ export const editTool = defineTool({
   execute: async (args) => {
     try {
       const content = await fs.readFile(args.filePath, "utf-8")
-      const count = content.split(args.oldString).length - 1
+      // Windows 文件多为 CRLF（\r\n），模型给的 oldString 通常是 LF（\n）。
+      // 先把文件内容与查找串都归一化成 LF 再匹配，替换后再恢复原行尾风格，
+      // 避免"明明一样却匹配不上"或误改整个文件的换行符。
+      const isCrlf = content.includes("\r\n")
+      const normalized = content.replace(/\r\n/g, "\n")
+      const normOld = args.oldString.replace(/\r\n/g, "\n")
+      const normNew = args.newString.replace(/\r\n/g, "\n")
+
+      const count = normalized.split(normOld).length - 1
       if (count === 0) {
         return {
           title: "编辑失败",
@@ -28,9 +36,10 @@ export const editTool = defineTool({
         }
       }
       const updated = args.replaceAll
-        ? content.split(args.oldString).join(args.newString)
-        : content.replace(args.oldString, args.newString)
-      await fs.writeFile(args.filePath, updated, "utf-8")
+        ? normalized.split(normOld).join(normNew)
+        : normalized.replace(normOld, normNew)
+      const final = isCrlf ? updated.replace(/\n/g, "\r\n") : updated
+      await fs.writeFile(args.filePath, final, "utf-8")
       return {
         title: `编辑成功（替换 ${args.replaceAll ? count : 1} 处）`,
         output: `已更新 ${args.filePath}`,
