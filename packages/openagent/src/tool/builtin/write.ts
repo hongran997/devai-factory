@@ -7,6 +7,7 @@ import { z } from "zod"
 import * as fs from "fs/promises"
 import * as path from "path"
 import { defineTool } from "../define"
+import { resolvePath } from "./resolve-path"
 
 export const writeTool = defineTool({
   id: "write",
@@ -16,14 +17,16 @@ export const writeTool = defineTool({
     filePath: z.string().describe("要写入的文件的绝对路径"),
     content: z.string().describe("要写入的文件内容"),
   }),
-  execute: async (args) => {
+  execute: async (args, ctx) => {
     try {
+      // 相对路径以工作目录为基准，避免写到进程 cwd 下
+      const filePath = resolvePath(args.filePath, ctx.workingDirectory)
       // 确保父目录存在（递归创建）
-      await fs.mkdir(path.dirname(args.filePath), { recursive: true })
-      await fs.writeFile(args.filePath, args.content, "utf-8")
+      await fs.mkdir(path.dirname(filePath), { recursive: true })
+      await fs.writeFile(filePath, args.content, "utf-8")
       return {
         title: "写入成功",
-        output: `已写入 ${args.filePath}（${Buffer.byteLength(args.content, "utf-8")} 字节）`,
+        output: `已写入 ${filePath}（${Buffer.byteLength(args.content, "utf-8")} 字节）`,
       }
     } catch (error) {
       return {
