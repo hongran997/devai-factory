@@ -249,6 +249,89 @@
       font-size: 15px;
       color: var(--text);
     }
+
+    /* ===== 工具调用日志卡片 ===== */
+    .tool-card {
+      margin: 0 0 8px;
+      max-width: 70%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+    }
+
+    .tool-card .tool-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tool-card .tool-status {
+      flex-shrink: 0;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    .tool-card.done .tool-status {
+      background: rgba(63, 200, 120, 0.15);
+      color: #3fc878;
+    }
+
+    .tool-card .tool-name {
+      flex-shrink: 0;
+      font-weight: 600;
+      color: var(--text);
+      font-family: "Cascadia Code", Consolas, monospace;
+    }
+
+    .tool-card .tool-args {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tool-card .tool-toggle {
+      flex-shrink: 0;
+      font-size: 11px;
+    }
+
+    .tool-card .tool-detail {
+      display: none;
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .tool-card.open .tool-detail {
+      display: block;
+    }
+
+    .tool-card .tool-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .tool-card .tool-detail pre {
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 11px;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-all;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -288,6 +371,7 @@
     let messages = []
     let isSending = false
     let reply = "" // 当前正在累积的 AI 回复（onChatDelta 回调增量拼接）
+    const toolCards = new Map() // toolCallId -> 工具日志卡片元素
 
     const agentListEl = document.getElementById("agent-list")
     const agentCountEl = document.getElementById("agent-count")
@@ -338,6 +422,7 @@
       messageListEl.innerHTML = ""
       emptyTipEl.style.display = "none"
       messages = []
+      toolCards.clear()
     }
 
     function addMessage(role, text) {
@@ -399,6 +484,13 @@
       updateLastMessage(reply)
     })
 
+    // 订阅主进程推送的工具调用日志
+    api.onChatTool((data) => {
+      if (!data || typeof data !== "object") return
+      if (data.type === "tool-call") addToolCall(data)
+      else if (data.type === "tool-result") finishToolCall(data)
+    })
+
     // 订阅主进程推送的错误回调
     api.onChatError((data) => {
       updateLastMessage("（出错：" + data.message + "）")
@@ -408,6 +500,77 @@
       const div = document.createElement("div")
       div.textContent = str == null ? "" : String(str)
       return div.innerHTML
+    }
+
+    // ===== 工具调用日志 =====
+
+    // 安全序列化：参数/结果可能含非 JSON 数据，序列化失败时兜底
+    function safeJson(v) {
+      try {
+        const s = JSON.stringify(v)
+        return s || String(v)
+      } catch {
+        return "[不可序列化]"
+      }
+    }
+
+    function prettyJson(v) {
+      try {
+        const s = JSON.stringify(v, null, 2)
+        return s || String(v)
+      } catch {
+        return String(v)
+      }
+    }
+
+    // 摘要：参数过长时截断为一行
+    function summarize(v) {
+      const s = safeJson(v)
+      return s.length > 60 ? s.slice(0, 60) + "…" : s
+    }
+
+    // 收到 tool-call：在最新 assistant 气泡上方插入一张卡片
+    function addToolCall(data) {
+      const card = document.createElement("div")
+      card.className = "tool-card"
+      card.innerHTML =
+        '<div class="tool-head">' +
+        '<span class="tool-status">运行中</span>' +
+        '<span class="tool-name">' + escapeHtml(data.toolName) + "</span>" +
+        '<span class="tool-args">' + escapeHtml(summarize(data.args)) + "</span>" +
+        '<span class="tool-toggle">展开</span>' +
+        "</div>" +
+        '<div class="tool-detail">' +
+        '<div class="tool-label">参数</div><pre>' + escapeHtml(prettyJson(data.args)) + "</pre>" +
+        "</div>"
+      card.querySelector(".tool-head").addEventListener("click", () => card.classList.toggle("open"))
+      // 插到最新 assistant 气泡之前，保持"工具日志在回复上方"
+      const bubbles = messageListEl.querySelectorAll(".message.assistant")
+      const anchor = bubbles[bubbles.length - 1]
+      if (anchor) {
+        messageListEl.insertBefore(card, anchor)
+      } else {
+        messageListEl.appendChild(card)
+      }
+      toolCards.set(data.toolCallId, card)
+      messageListEl.scrollTop = messageListEl.scrollHeight
+    }
+
+    // 收到 tool-result：把对应卡片标记为完成，并追加结果详情
+    function finishToolCall(data) {
+      const card = toolCards.get(data.toolCallId)
+      if (!card) return
+      card.classList.add("done")
+      card.querySelector(".tool-status").textContent = "完成"
+      const detail = card.querySelector(".tool-detail")
+      const label = document.createElement("div")
+      label.className = "tool-label"
+      label.textContent = "结果"
+      const pre = document.createElement("pre")
+      pre.textContent = prettyJson(data.result)
+      detail.appendChild(label)
+      detail.appendChild(pre)
+      messageListEl.scrollTop = messageListEl.scrollHeight
     }
 
     inputEl.addEventListener("keydown", (e) => {
