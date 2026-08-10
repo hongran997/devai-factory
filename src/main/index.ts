@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } f
 import * as path from "path"
 import * as fs from "fs"
 import { createDefaultRegistry } from "../agent"
+import { createDelegateTool } from "../agent/delegate-tool"
 import { stream, builtinTools, type ChatMessage } from "openagent"
 
 // 加载项目根目录 .env（不覆盖已有环境变量），让 API Key 等配置无需写死
@@ -27,6 +28,15 @@ let isQuitting = false
 
 // Agent 注册表实例：应用生命周期内保持单例
 const agentRegistry = createDefaultRegistry()
+
+// 项目根目录：工具默认工作目录
+const PROJECT_ROOT = path.resolve(__dirname, "../..")
+
+// Team Leader 的委派工具：可把任务派给子 Agent（如 DEVELOPER）执行
+const delegateTool = createDelegateTool({
+  registry: agentRegistry,
+  workingDirectory: PROJECT_ROOT,
+})
 
 const PRELOAD_PATH = path.join(__dirname, "../preload/index.js")
 const RENDERER_PATH = path.join(__dirname, "../../src/renderer/index.html")
@@ -147,9 +157,10 @@ function registerIpcHandlers(): void {
       console.log(`[chat-stream] 收到请求: agent=${payload.agentName}, messages=${payload.messages.length} 条`)
 
       try {
-        // 仅 Developer 角色具备工具能力：读写文件 + 执行命令。
-        // workingDirectory 设为项目根目录，避免模型在错误目录下绕圈找路径；
-        // maxSteps 限制工具循环最大步数，防止模型无限调用。
+        // 按角色注入不同能力：
+        // - DEVELOPER：读写文件 + 执行命令（builtinTools）
+        // - TEAM_LEADER：call_agent 委派工具（把任务派给子 Agent 执行）
+        const workingDirectory = PROJECT_ROOT
         const events = await stream({
           system: agent.role,
           messages: payload.messages,
@@ -157,9 +168,15 @@ function registerIpcHandlers(): void {
             ? {
                 tools: builtinTools,
                 maxSteps: 20,
-                workingDirectory: path.resolve(__dirname, "../.."),
+                workingDirectory,
               }
-            : {}),
+            : payload.agentName === "TEAM_LEADER"
+              ? {
+                  tools: [delegateTool],
+                  maxSteps: 10,
+                  workingDirectory,
+                }
+              : {}),
         })
         console.log("[chat-stream] LLM 流已建立，开始接收增量…")
 
