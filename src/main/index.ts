@@ -1,7 +1,26 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } from "electron"
 import * as path from "path"
+import * as fs from "fs"
 import { createDefaultRegistry } from "../agent"
 import { stream, type ChatMessage } from "openagent"
+
+// 加载项目根目录 .env（不覆盖已有环境变量），让 API Key 等配置无需写死
+function loadEnvFile(): void {
+  const envPath = path.join(__dirname, "../../.env")
+  if (!fs.existsSync(envPath)) return
+  const content = fs.readFileSync(envPath, "utf-8")
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#")) continue
+    const eqIndex = trimmed.indexOf("=")
+    if (eqIndex === -1) continue
+    const key = trimmed.slice(0, eqIndex).trim()
+    const value = trimmed.slice(eqIndex + 1).trim()
+    if (!process.env[key]) process.env[key] = value
+  }
+}
+
+loadEnvFile()
 
 let tray: Tray | null = null
 let isQuitting = false
@@ -122,19 +141,25 @@ function registerIpcHandlers(): void {
     async (event, payload: { agentName: string; messages: ChatMessage[] }) => {
       const agent = agentRegistry.get(payload.agentName)
       if (!agent) {
+        console.error(`[chat-stream] Agent "${payload.agentName}" 不存在`)
         return { ok: false, error: `Agent "${payload.agentName}" 不存在` }
       }
+      console.log(`[chat-stream] 收到请求: agent=${payload.agentName}, messages=${payload.messages.length} 条`)
 
       try {
         const events = await stream({
           system: agent.role,
           messages: payload.messages,
         })
+        console.log("[chat-stream] LLM 流已建立，开始接收增量…")
 
         for await (const ev of events) {
           if (ev.type === "text-delta") {
             event.sender.send("chat-delta", { text: ev.text })
+          } else if (ev.type === "finish") {
+            console.log(`[chat-stream] 流结束: ${ev.finishReason}`)
           } else if (ev.type === "error") {
+            console.error(`[chat-stream] LLM 错误: ${ev.error.message}`)
             event.sender.send("chat-error", { message: ev.error.message })
             return { ok: false, error: ev.error.message }
           }
@@ -143,6 +168,7 @@ function registerIpcHandlers(): void {
         return { ok: true }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
+        console.error(`[chat-stream] 调用异常: ${message}`)
         event.sender.send("chat-error", { message })
         return { ok: false, error: message }
       }
