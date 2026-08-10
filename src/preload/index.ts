@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("chat-delta", (_event, data) => callback(data))
   },
 
+  // 流式聊天：工具调用日志回调（tool-call / tool-result）
+  onChatTool: (callback: (data: unknown) => void) => {
+    ipcRenderer.on("chat-tool", (_event, data) => callback(data))
+  },
+
   // 流式聊天：错误回调
   onChatError: (callback: (data: { message: string }) => void) => {
     ipcRenderer.on("chat-error", (_event, data) => callback(data))
