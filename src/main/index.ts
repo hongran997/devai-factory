@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } from "electron"
 import * as path from "path"
 import { createDefaultRegistry } from "../agent"
+import { stream, type ChatMessage } from "openagent"
 
 let tray: Tray | null = null
 let isQuitting = false
@@ -113,6 +114,40 @@ function registerIpcHandlers(): void {
   ipcMain.handle("get-agent", (_event, name: string) => {
     return agentRegistry.get(name) ?? null
   })
+
+  // 流式聊天：渲染进程发消息，主进程带角色 systemPrompt 调 LLM，
+  // 通过 webContents.send 把 text-delta 增量推回渲染进程
+  ipcMain.handle(
+    "chat-stream",
+    async (event, payload: { agentName: string; messages: ChatMessage[] }) => {
+      const agent = agentRegistry.get(payload.agentName)
+      if (!agent) {
+        return { ok: false, error: `Agent "${payload.agentName}" 不存在` }
+      }
+
+      try {
+        const events = await stream({
+          system: agent.role,
+          messages: payload.messages,
+        })
+
+        for await (const ev of events) {
+          if (ev.type === "text-delta") {
+            event.sender.send("chat-delta", { text: ev.text })
+          } else if (ev.type === "error") {
+            event.sender.send("chat-error", { message: ev.error.message })
+            return { ok: false, error: ev.error.message }
+          }
+        }
+
+        return { ok: true }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        event.sender.send("chat-error", { message })
+        return { ok: false, error: message }
+      }
+    }
+  )
 }
 
 app.whenReady().then(() => {

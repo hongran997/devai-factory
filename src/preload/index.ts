@@ -16,4 +16,18 @@ contextBridge.exposeInMainWorld("electronAPI", {
   listAgents: () => ipcRenderer.invoke("list-agents"),
 
   getAgent: (name: string) => ipcRenderer.invoke("get-agent", name),
+
+  // 流式聊天：发送消息，返回 Promise；增量通过 onChatDelta 回调接收
+  sendChat: (payload: { agentName: string; messages: { role: "user" | "assistant"; content: string }[] }) =>
+    ipcRenderer.invoke("chat-stream", payload),
+
+  // 流式聊天：增量文本回调
+  onChatDelta: (callback: (data: { text: string }) => void) => {
+    ipcRenderer.on("chat-delta", (_event, data) => callback(data))
+  },
+
+  // 流式聊天：错误回调
+  onChatError: (callback: (data: { message: string }) => void) => {
+    ipcRenderer.on("chat-error", (_event, data) => callback(data))
+  },
 })
