@@ -45,23 +45,34 @@ export type LLMStreamEvent =
  */
 export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMStreamEvent>> {
   const providers = resolveDefaultProviders()
-  const provider = providers.find((p) => p.id === input.providerId) ?? providers[0]
+  // 未指定 provider 时，优先选已配置了 API Key 的服务商，其次取第一个
+  const provider =
+    providers.find((p) => p.id === input.providerId) ??
+    providers.find((p) => process.env[p.apiKeyEnv]) ??
+    providers[0]
 
   if (!provider) {
     throw new Error("[openagent] 没有可用的 Provider 配置")
   }
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error("[openagent] 缺少 OPENAI_API_KEY 环境变量")
+  const apiKey = process.env[provider.apiKeyEnv]
+  if (!apiKey) {
+    throw new Error(`[openagent] 缺少 ${provider.apiKeyEnv} 环境变量`)
   }
 
   // 动态加载 ESM 依赖（CommonJS 环境兼容）
+  // 注意：TS 会把 import() 编译成 require()，导致加载纯 ESM 包失败，
+  // 因此用 new Function 包装，运行时保留原生 import()。
+  const dynamicImport = new Function(
+    "spec",
+    "return import(spec)"
+  ) as (spec: string) => Promise<any>
   const [{ streamText }, { createOpenAI }] = await Promise.all([
-    import("ai"),
-    import("@ai-sdk/openai"),
+    dynamicImport("ai"),
+    dynamicImport("@ai-sdk/openai"),
   ])
 
   const client = createOpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey,
     ...(provider.baseURL ? { baseURL: provider.baseURL } : {}),
   })
   const modelId = input.modelId ?? provider.models[0]?.id
@@ -77,6 +88,7 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
   })
 
   const fullStream = await result
+  console.log(`[openagent] 请求已发出: provider=${provider.id}, model=${modelId}`)
 
   async function* convertStream(): AsyncIterable<LLMStreamEvent> {
     try {
