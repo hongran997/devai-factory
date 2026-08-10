@@ -11,3 +11,4 @@ export type { ProviderConfig, ProviderType, ModelInfo } from "./llm/provider-con
 
 export { defineTool, toAITool, toAITools } from "./tool/define"
 export type { ToolContext, ToolResult, ToolDefinition } from "./tool/types"
+export { builtinTools } from "./tool/builtin"
