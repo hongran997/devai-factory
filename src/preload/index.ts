@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   getAgent: (name: string) => ipcRenderer.invoke("get-agent", name),
 
+  // 会话持久化：增量追加消息 / 加载某个 Agent 的聊天记录
+  appendMessages: (agentName: string, messages: { role: "user" | "assistant"; content: string }[]) =>
+    ipcRenderer.invoke("append-messages", { agentName, messages }),
+
+  loadSession: (agentName: string) => ipcRenderer.invoke("load-session", agentName),
+
   // 流式聊天：发送消息，返回 Promise；增量通过 onChatDelta 回调接收
   sendChat: (payload: { agentName: string; messages: { role: "user" | "assistant"; content: string }[] }) =>
     ipcRenderer.invoke("chat-stream", payload),
