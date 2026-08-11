@@ -3,6 +3,7 @@ import * as path from "path"
 import * as fs from "fs"
 import { createDefaultRegistry } from "../agent"
 import { createDelegateTool } from "../agent/delegate-tool"
+import { appendMessages, loadMessages } from "./session-store"
 import { stream, builtinTools, type ChatMessage } from "openagent"
 
 // 加载项目根目录 .env（不覆盖已有环境变量），让 API Key 等配置无需写死
@@ -138,6 +139,16 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("list-agents", () => {
     return agentRegistry.list()
+  })
+
+  // 会话持久化：增量追加消息 / 加载某个 Agent 的聊天记录
+  ipcMain.handle("append-messages", async (_event, payload: { agentName: string; messages: ChatMessage[] }) => {
+    await appendMessages(payload.agentName, payload.messages)
+    return { ok: true }
+  })
+
+  ipcMain.handle("load-session", async (_event, agentName: string) => {
+    return { ok: true, messages: await loadMessages(agentName) }
   })
 
   ipcMain.handle("get-agent", (_event, name: string) => {
