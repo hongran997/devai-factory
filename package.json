@@ -13,8 +13,13 @@
     "typecheck": "npm run build:openagent && tsc --noEmit"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
+    "@types/node": "^22.0.0",
+    "@types/sql.js": "^1.4.11",
     "electron": "^33.0.0",
-    "typescript": "^5.7.0",
-    "@types/node": "^22.0.0"
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "sql.js": "^1.14.1"
   }
 }
