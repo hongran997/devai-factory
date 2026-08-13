@@ -39,4 +39,13 @@ export const DEFAULT_AGENTS_CONFIG: AgentConfig[] = [
     color: "text-green-500",
     bgColor: "bg-green-500/10",
   },
+  {
+    id: "TESTER",
+    name: "Tester",
+    description: "设计、编写并运行测试，验证代码行为符合契约",
+    systemPrompt: DEFAULT_AGENT_PROMPTS.TESTER,
+    icon: "TestTube",
+    color: "text-orange-500",
+    bgColor: "bg-orange-500/10",
+  },
 ]
