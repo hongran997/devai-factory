@@ -61,9 +61,21 @@
       font-weight: 600;
     }
 
-    header .agent-count {
+    .agent-count {
       font-size: 12px;
       color: var(--muted);
+    }
+
+    #current-project {
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 3px 10px;
+      border-radius: 999px;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       margin-left: auto;
     }
 
@@ -84,6 +96,19 @@
       flex-shrink: 0;
     }
 
+    /* ===== 项目面板（在 Agent 面板上方） ===== */
+    #project-panel {
+      width: 220px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      padding: 16px 12px;
+      flex-shrink: 0;
+      max-height: 40%;
+      overflow-y: auto;
+    }
+
+    #project-panel h2,
     #agent-panel h2 {
       font-size: 12px;
       text-transform: uppercase;
@@ -91,6 +116,123 @@
       color: var(--muted);
       margin-bottom: 12px;
       padding-left: 4px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .panel-head h2 {
+      margin-bottom: 0;
+    }
+
+    .add-project-btn {
+      border: none;
+      background: var(--accent-dim);
+      color: var(--accent);
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      transition: background 0.15s;
+    }
+
+    .add-project-btn:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .project-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .project-card:hover {
+      border-color: var(--accent);
+    }
+
+    .project-card.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .project-card .info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .project-card .name {
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .project-card .path {
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .project-card .del-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.15s, color 0.15s;
+      padding: 2px 4px;
+    }
+
+    .project-card:hover .del-btn {
+      opacity: 1;
+    }
+
+    .project-card .del-btn:hover {
+      color: #ff5f57;
+    }
+
+    .project-empty {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px;
+      line-height: 1.6;
+    }
+
+    /* ===== 创建任务按钮 ===== */
+    .create-task-btn {
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 8px 12px;
+      border: 1px dashed var(--accent);
+      border-radius: 10px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .create-task-btn:hover {
+      background: var(--accent);
+      color: #fff;
     }
 
     .agent-card {
@@ -338,13 +480,25 @@
   <header>
     <div class="logo">D</div>
     <h1>DevAI Factory</h1>
+    <span id="current-project">未选择项目</span>
     <span class="agent-count" id="agent-count">加载中…</span>
   </header>
 
   <main>
-    <!-- 左侧角色列表 -->
+    <!-- 左侧：项目 + 角色列表 -->
+    <aside id="project-panel">
+      <div class="panel-head">
+        <h2>Projects</h2>
+        <button class="add-project-btn" id="add-project-btn" title="添加项目">＋</button>
+      </div>
+      <div id="project-list">
+        <div class="project-empty" id="project-empty">还没有项目，点击 ＋ 添加一个项目文件夹</div>
+      </div>
+    </aside>
+
     <aside id="agent-panel">
       <h2>Agents</h2>
+      <button class="create-task-btn" id="create-task-btn" style="display:none">＋ 创建任务</button>
       <div id="agent-list"></div>
     </aside>
 
@@ -368,17 +522,127 @@
 
     let agents = []
     let currentAgent = null
+    let projects = []
+    let currentProject = null
     let messages = []
     let isSending = false
     let reply = "" // 当前正在累积的 AI 回复（onChatDelta 回调增量拼接）
     const toolCards = new Map() // toolCallId -> 工具日志卡片元素
 
+    const projectListEl = document.getElementById("project-list")
+    const projectEmptyEl = document.getElementById("project-empty")
+    const addProjectBtn = document.getElementById("add-project-btn")
+    const currentProjectEl = document.getElementById("current-project")
+    const createTaskBtn = document.getElementById("create-task-btn")
     const agentListEl = document.getElementById("agent-list")
     const agentCountEl = document.getElementById("agent-count")
     const messageListEl = document.getElementById("message-list")
     const emptyTipEl = document.getElementById("empty-tip")
     const inputEl = document.getElementById("message-input")
     const sendBtn = document.getElementById("send-btn")
+
+    // ===== 项目管理 =====
+
+    // 加载项目列表
+    async function loadProjects() {
+      try {
+        const res = await api.listProjects()
+        projects = res && res.ok && Array.isArray(res.projects) ? res.projects : []
+        renderProjectList()
+      } catch (err) {
+        console.error("listProjects failed:", err)
+      }
+    }
+
+    function renderProjectList() {
+      projectListEl.innerHTML = ""
+      projectEmptyEl.style.display = projects.length ? "none" : "block"
+      projects.forEach((project) => {
+        const card = document.createElement("div")
+        card.className = "project-card" + (currentProject && currentProject.id === project.id ? " active" : "")
+        card.innerHTML =
+          '<div class="info">' +
+          '<div class="name">' + escapeHtml(project.name) + "</div>" +
+          '<div class="path">' + escapeHtml(project.path) + "</div>" +
+          "</div>" +
+          '<button class="del-btn" title="删除项目">×</button>'
+        card.querySelector(".del-btn").addEventListener("click", (e) => {
+          e.stopPropagation()
+          deleteProject(project.id)
+        })
+        card.addEventListener("click", () => selectProject(project))
+        projectListEl.appendChild(card)
+      })
+    }
+
+    // 选择当前项目（切换时重置聊天区，提示重新选择 Agent）
+    function selectProject(project) {
+      currentProject = project
+      currentProjectEl.textContent = project ? project.name : "未选择项目"
+      // 只有选中项目后，才能为 Team Leader 创建任务
+      createTaskBtn.style.display = project ? "block" : "none"
+      renderProjectList()
+      clearMessages()
+      emptyTipEl.style.display = "flex"
+      emptyTipEl.innerHTML = project
+        ? '<div class="big">已选择项目：' + escapeHtml(project.name) + "</div><div>点击「＋ 创建任务」让 Team Leader 开工，或直接选择一个 Agent 对话</div>"
+        : '<div class="big">选择一个项目开始工作</div><div>点击左上角 ＋ 添加项目文件夹</div>'
+    }
+
+    // 创建任务：选中 Team Leader，清空旧对话，聚焦输入框让用户描述任务
+    async function createTask() {
+      if (!currentProject) return
+      const leader = agents.find((a) => a.name === "TEAM_LEADER")
+      if (!leader) return
+      // 先完成 Agent 切换（含历史加载），再清空，避免竞态覆盖欢迎语
+      await selectAgent(leader)
+      clearMessages()
+      emptyTipEl.style.display = "none"
+      messages = []
+      addMessage("assistant", "已选择项目「" + currentProject.name + "」。请描述你要完成的任务，我会拆解并委派给合适的 Agent。")
+      inputEl.focus()
+      inputEl.placeholder = "描述任务…（Enter 发送）"
+    }
+
+    createTaskBtn.addEventListener("click", createTask)
+
+    // 添加项目：选文件夹 → 用目录名做项目名 → 落库
+    async function addProject() {
+      try {
+        const res = await api.showOpenDialog({ title: "选择项目目录", properties: ["openDirectory"] })
+        if (res.canceled || !res.filePaths || !res.filePaths.length) return
+        const filePath = res.filePaths[0]
+        const name = filePath.split(/[\\/]/).filter(Boolean).pop() || "未命名项目"
+        const result = await api.addProject(name, filePath)
+        if (!result.ok) {
+          alert(result.error || "添加失败")
+          return
+        }
+        projects.push(result.project)
+        renderProjectList()
+        selectProject(result.project)
+      } catch (err) {
+        console.error("addProject failed:", err)
+        alert("添加项目失败：" + err.message)
+      }
+    }
+
+    // 删除项目：从列表移除，若删除的是当前项目则清空选中
+    async function deleteProject(id) {
+      if (!confirm("确定删除该项目？")) return
+      try {
+        await api.deleteProject(id)
+        projects = projects.filter((p) => p.id !== id)
+        if (currentProject && currentProject.id === id) {
+          selectProject(null)
+        }
+        renderProjectList()
+      } catch (err) {
+        console.error("deleteProject failed:", err)
+      }
+    }
+
+    addProjectBtn.addEventListener("click", addProject)
 
     // 加载角色列表
     async function loadAgents() {
@@ -403,9 +667,6 @@
         card.addEventListener("click", () => selectAgent(agent))
         agentListEl.appendChild(card)
       })
-      if (agents.length > 0 && !currentAgent) {
-        selectAgent(agents[0])
-      }
     }
 
     async function selectAgent(agent) {
@@ -478,6 +739,7 @@
       try {
         const result = await api.sendChat({
           agentName: currentAgent.name,
+          projectPath: currentProject ? currentProject.path : undefined,
           messages: messages,
         })
         if (!result.ok) {
@@ -599,6 +861,7 @@
     sendBtn.addEventListener("click", sendMessage)
 
     loadAgents()
+    loadProjects()
   </script>
 </body>
 </html>
