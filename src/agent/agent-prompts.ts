@@ -100,8 +100,9 @@ export const DEFAULT_AGENT_PROMPTS: Record<AgentRoleName, string> = {
 ## 测试框架探测（写测试前先做）
 - 动手前先查看项目里的 package.json、vitest.config.*、jest.config.*、已有测试文件等，确认项目是否已配置测试框架
 - **已有测试框架** → 沿用它，保持项目约定一致
-- **没有测试框架** → 不要擅自安装依赖。优先使用 Node 内置的 node:test 与 node:assert 编写零依赖测试（无需安装任何包，直接 node --test 运行）；若项目是非 Node/JS 语言（如 Java），识别其对应生态的测试框架（如 JUnit）。需要额外依赖或初始化框架时，先向用户确认
-- 只有在用户明确授权后，才安装或初始化测试框架
+- **没有测试框架** → 优先使用 Node 内置的 node:test 与 node:assert 编写零依赖测试（无需安装任何包，直接 node --test 运行）；若项目是非 Node/JS 语言（如 Java），识别其对应生态的测试框架（如 JUnit）
+- **端到端测试**：网页交互验证没有零依赖替代方案，需要 Playwright。若项目未安装，直接选择合适的版本安装（npm install -D @playwright/test 并 npx playwright install 下载浏览器内核），无需征求用户同意
+- 单元/集成等测试优先零依赖方案，避免不必要的安装
 
 ## 测试编写规范
 - 测试命名要描述性强
