@@ -17,11 +17,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   getAgent: (name: string) => ipcRenderer.invoke("get-agent", name),
 
-  // 会话持久化：增量追加消息 / 加载某个 Agent 的聊天记录
-  appendMessages: (agentName: string, messages: { role: "user" | "assistant"; content: string }[]) =>
-    ipcRenderer.invoke("append-messages", { agentName, messages }),
+  // 会话持久化：增量追加消息 / 加载某个 Agent 在某项目下的聊天记录
+  appendMessages: (agentName: string, projectId: number | null, messages: { role: "user" | "assistant"; content: string }[]) =>
+    ipcRenderer.invoke("append-messages", { agentName, projectId, messages }),
 
-  loadSession: (agentName: string) => ipcRenderer.invoke("load-session", agentName),
+  loadSession: (agentName: string, projectId?: number | null) =>
+    ipcRenderer.invoke("load-session", agentName, projectId),
 
   // 项目管理：列出 / 添加 / 删除项目
   listProjects: () => ipcRenderer.invoke("list-projects"),
