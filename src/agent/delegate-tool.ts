@@ -28,9 +28,9 @@ export function createDelegateTool(options: DelegateToolOptions) {
   return defineTool({
     id: "call_agent",
     description:
-      "把任务委派给指定子 Agent 执行，并返回它的最终回复。当前可委派：DEVELOPER（具备读写文件、执行命令的能力）。任务描述要清晰、可执行，不要夹带无关对话。",
+      "把任务委派给指定子 Agent 执行，并返回它的最终回复。当前可委派：DEVELOPER（实现代码，具备读写文件、执行命令的能力）、TESTER（编写并运行测试，同样具备读写文件、执行命令的能力）。任务描述要清晰、可执行，不要夹带无关对话。",
     parameters: z.object({
-      agentName: z.string().describe("目标子 Agent 的名字，例如 DEVELOPER"),
+      agentName: z.string().describe("目标子 Agent 的名字，例如 DEVELOPER 或 TESTER"),
       task: z.string().describe("交给子 Agent 执行的任务描述，需具体明确"),
     }),
     toolType: "both",
@@ -40,8 +40,8 @@ export function createDelegateTool(options: DelegateToolOptions) {
         return { title: "委派失败", output: `Agent "${agentName}" 不存在` }
       }
 
-      // 只有具备工具能力的子 Agent（当前为 DEVELOPER）才注入工具集
-      const tools = agent.name === "DEVELOPER" ? builtinTools : undefined
+      // 具备动手能力的子 Agent（DEVELOPER / TESTER）注入读写、命令工具
+      const tools = agent.name === "DEVELOPER" || agent.name === "TESTER" ? builtinTools : undefined
 
       const replyChunks: string[] = []
       const toolLogs: unknown[] = []
