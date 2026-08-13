@@ -186,12 +186,12 @@ function registerIpcHandlers(): void {
         })
 
         // 按角色注入不同能力：
-        // - DEVELOPER：读写文件 + 执行命令（builtinTools）
+        // - DEVELOPER / TESTER：读写文件 + 执行命令（builtinTools）
         // - TEAM_LEADER：call_agent 委派工具（把任务派给子 Agent 执行）
         const events = await stream({
           system: agent.role,
           messages: payload.messages,
-          ...(payload.agentName === "DEVELOPER"
+          ...(payload.agentName === "DEVELOPER" || payload.agentName === "TESTER"
             ? {
                 tools: builtinTools,
                 maxSteps: 20,
