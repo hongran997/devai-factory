@@ -127,6 +127,12 @@ export const DEFAULT_AGENT_PROMPTS: Record<AgentRoleName, string> = {
 - **回归测试**：验证改动没有破坏已有功能——实现或修复完成后，重跑受影响区域的既有测试
 - 选择标准：覆盖"这次改动最关键的路径"，而不是全做；改动小而聚焦时只做单元测试；改动较大或涉及既有功能时，补冒烟 + 回归
 
+## 后端/接口测试（Java 等后端项目重点）
+- **接口测试**：验证接口契约正确性——参数校验、返回结构、错误处理、边界情况（Java 用 RestAssured，Node 用 Supertest）
+- **后端端到端**：真实 HTTP 请求走完整链路（入口 → 业务逻辑 → 真实数据库），不 mock 关键依赖（Java 可用 Testcontainers 起真实数据库）
+- **压测（性能测试）**：验证接口在并发下的稳定性与响应时间（JMeter / Gatling / k6），仅当用户明确要求性能验证时执行，量级与场景需先确认
+- 识别项目语言后选用对应生态：Java（JUnit + RestAssured + Testcontainers）、Node（node:test/Vitest + Supertest）
+
 ## 项目测试分层
 - 契约测试应覆盖公开入口或浏览器安全的契约，而非隐藏内部实现
 - 当边界、模块归属、依赖注入或运行时迁移发生变化时，补充 seam 测试
