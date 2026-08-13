@@ -135,14 +135,14 @@ function registerIpcHandlers(): void {
     return agentRegistry.list()
   })
 
-  // 会话持久化：增量追加消息 / 加载某个 Agent 的聊天记录
-  ipcMain.handle("append-messages", async (_event, payload: { agentName: string; messages: ChatMessage[] }) => {
-    await appendMessages(payload.agentName, payload.messages)
+  // 会话持久化：增量追加消息 / 加载某个 Agent 在某项目下的聊天记录
+  ipcMain.handle("append-messages", async (_event, payload: { agentName: string; projectId?: number | null; messages: ChatMessage[] }) => {
+    await appendMessages(payload.agentName, payload.messages, payload.projectId ?? null)
     return { ok: true }
   })
 
-  ipcMain.handle("load-session", async (_event, agentName: string) => {
-    return { ok: true, messages: await loadMessages(agentName) }
+  ipcMain.handle("load-session", async (_event, agentName: string, projectId?: number | null) => {
+    return { ok: true, messages: await loadMessages(agentName, projectId ?? null) }
   })
 
   // 项目管理：列出 / 添加 / 删除用户添加的项目
