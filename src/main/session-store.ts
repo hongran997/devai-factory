@@ -43,12 +43,22 @@ async function getDb(): Promise<Database> {
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       agent_name TEXT NOT NULL,
+      project_id INTEGER,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
       created_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
   `)
   db.run("CREATE INDEX IF NOT EXISTS idx_messages_agent ON messages(agent_name, id)")
+  // 旧库迁移：早期建的 messages 表没有 project_id 列，补上（已有数据 project_id 为空）
+  const msgCols = db.exec("PRAGMA table_info(messages)")
+  const hasProjectId = msgCols.length > 0 && msgCols[0].values.some((row) => row[1] === "project_id")
+  if (!hasProjectId) {
+    db.run("ALTER TABLE messages ADD COLUMN project_id INTEGER")
+    console.log("[session-store] 迁移：messages 表已补充 project_id 列")
+  }
+  // 注意：project 索引必须在迁移（加列）之后创建，否则旧库会报 no such column
+  db.run("CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, agent_name, id)")
   db.run(`
     CREATE TABLE IF NOT EXISTS projects (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -57,7 +67,7 @@ async function getDb(): Promise<Database> {
       created_at INTEGER NOT NULL DEFAULT (unixepoch())
     );
   `)
-  db.run("PRAGMA user_version = 2")
+  db.run("PRAGMA user_version = 3")
   return db
 }
 
@@ -75,18 +85,23 @@ function persist(database: Database): void {
 /**
  * 追加消息（增量写入）。
  * 只插入新增的那几条，不碰已有数据；多条在事务里保证原子性，写完落盘。
+ * projectId 为空表示"未绑定项目"的历史会话。
  */
-export async function appendMessages(agentName: string, messages: ChatMessage[]): Promise<void> {
+export async function appendMessages(
+  agentName: string,
+  messages: ChatMessage[],
+  projectId?: number | null
+): Promise<void> {
   if (!messages.length) return
   try {
     const database = await getDb()
     const stmt = database.prepare(
-      "INSERT INTO messages (agent_name, role, content) VALUES (?, ?, ?)"
+      "INSERT INTO messages (agent_name, project_id, role, content) VALUES (?, ?, ?, ?)"
     )
     database.run("BEGIN")
     try {
       for (const m of messages) {
-        stmt.run([agentName, m.role, m.content])
+        stmt.run([agentName, projectId ?? null, m.role, m.content])
       }
       database.run("COMMIT")
     } catch (error) {
@@ -102,15 +117,21 @@ export async function appendMessages(agentName: string, messages: ChatMessage[])
 }
 
 /**
- * 加载某个 Agent 最近的历史消息（默认最近 500 条）。
+ * 加载某个 Agent 在某个项目下最近的历史消息（默认最近 500 条）。
+ * projectId 为空时加载"未绑定项目"的会话（兼容历史数据）。
  * 长对话不全量读，避免内存和 token 膨胀。
  */
-export async function loadMessages(agentName: string, limit = 500): Promise<ChatMessage[]> {
+export async function loadMessages(
+  agentName: string,
+  projectId?: number | null,
+  limit = 500
+): Promise<ChatMessage[]> {
   try {
     const database = await getDb()
+    // 用 COALESCE 统一处理：project_id 为 NULL 的记录归到"未绑定项目"组
     const res = database.exec(
-      "SELECT role, content FROM messages WHERE agent_name = ? ORDER BY id DESC LIMIT ?",
-      [agentName, limit]
+      "SELECT role, content FROM messages WHERE agent_name = ? AND COALESCE(project_id, -1) = COALESCE(?, -1) ORDER BY id DESC LIMIT ?",
+      [agentName, projectId ?? null, limit]
     )
     if (!res.length) return []
     const { columns, values } = res[0]
