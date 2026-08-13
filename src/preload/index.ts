@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   openExternal: (url: string) => ipcRenderer.invoke("open-external", url),
 
-  showOpenDialog: (options: { title?: string; filters?: { name: string; extensions: string[] }[] }) =>
+  showOpenDialog: (options: { title?: string; properties?: string[]; filters?: { name: string; extensions: string[] }[] }) =>
     ipcRenderer.invoke("show-open-dialog", options),
 
   showSaveDialog: (options: { title?: string; defaultPath?: string }) =>
@@ -23,8 +23,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   loadSession: (agentName: string) => ipcRenderer.invoke("load-session", agentName),
 
+  // 项目管理：列出 / 添加 / 删除项目
+  listProjects: () => ipcRenderer.invoke("list-projects"),
+  addProject: (name: string, path: string) => ipcRenderer.invoke("add-project", { name, path }),
+  deleteProject: (id: number) => ipcRenderer.invoke("delete-project", id),
+
   // 流式聊天：发送消息，返回 Promise；增量通过 onChatDelta 回调接收
-  sendChat: (payload: { agentName: string; messages: { role: "user" | "assistant"; content: string }[] }) =>
+  sendChat: (payload: { agentName: string; projectPath?: string; messages: { role: "user" | "assistant"; content: string }[] }) =>
     ipcRenderer.invoke("chat-stream", payload),
 
   // 流式聊天：增量文本回调
