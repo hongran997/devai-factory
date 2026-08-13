@@ -3,7 +3,7 @@ import * as path from "path"
 import * as fs from "fs"
 import { createDefaultRegistry } from "../agent"
 import { createDelegateTool } from "../agent/delegate-tool"
-import { appendMessages, loadMessages } from "./session-store"
+import { appendMessages, loadMessages, listProjects, addProject, deleteProject } from "./session-store"
 import { stream, builtinTools, type ChatMessage } from "openagent"
 
 // 加载项目根目录 .env（不覆盖已有环境变量），让 API Key 等配置无需写死
@@ -30,14 +30,8 @@ let isQuitting = false
 // Agent 注册表实例：应用生命周期内保持单例
 const agentRegistry = createDefaultRegistry()
 
-// 项目根目录：工具默认工作目录
+// 项目根目录：工具默认工作目录（未指定项目时的兜底）
 const PROJECT_ROOT = path.resolve(__dirname, "../..")
-
-// Team Leader 的委派工具：可把任务派给子 Agent（如 DEVELOPER）执行
-const delegateTool = createDelegateTool({
-  registry: agentRegistry,
-  workingDirectory: PROJECT_ROOT,
-})
 
 const PRELOAD_PATH = path.join(__dirname, "../preload/index.js")
 const RENDERER_PATH = path.join(__dirname, "../../src/renderer/index.html")
@@ -151,6 +145,20 @@ function registerIpcHandlers(): void {
     return { ok: true, messages: await loadMessages(agentName) }
   })
 
+  // 项目管理：列出 / 添加 / 删除用户添加的项目
+  ipcMain.handle("list-projects", async () => {
+    return { ok: true, projects: await listProjects() }
+  })
+
+  ipcMain.handle("add-project", async (_event, payload: { name: string; path: string }) => {
+    return await addProject(payload.name, payload.path)
+  })
+
+  ipcMain.handle("delete-project", async (_event, id: number) => {
+    await deleteProject(id)
+    return { ok: true }
+  })
+
   ipcMain.handle("get-agent", (_event, name: string) => {
     return agentRegistry.get(name) ?? null
   })
@@ -159,7 +167,7 @@ function registerIpcHandlers(): void {
   // 通过 webContents.send 把 text-delta 增量推回渲染进程
   ipcMain.handle(
     "chat-stream",
-    async (event, payload: { agentName: string; messages: ChatMessage[] }) => {
+    async (event, payload: { agentName: string; projectPath?: string; messages: ChatMessage[] }) => {
       const agent = agentRegistry.get(payload.agentName)
       if (!agent) {
         console.error(`[chat-stream] Agent "${payload.agentName}" 不存在`)
@@ -168,10 +176,18 @@ function registerIpcHandlers(): void {
       console.log(`[chat-stream] 收到请求: agent=${payload.agentName}, messages=${payload.messages.length} 条`)
 
       try {
+        // 工具的工作目录：优先用当前所选项目路径，未选项目时兜底用应用根目录
+        const workingDirectory = payload.projectPath || PROJECT_ROOT
+
+        // Team Leader 的委派工具：每次请求按当前项目目录动态创建
+        const delegateTool = createDelegateTool({
+          registry: agentRegistry,
+          workingDirectory,
+        })
+
         // 按角色注入不同能力：
         // - DEVELOPER：读写文件 + 执行命令（builtinTools）
         // - TEAM_LEADER：call_agent 委派工具（把任务派给子 Agent 执行）
-        const workingDirectory = PROJECT_ROOT
         const events = await stream({
           system: agent.role,
           messages: payload.messages,
