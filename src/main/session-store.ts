@@ -49,7 +49,15 @@ async function getDb(): Promise<Database> {
     );
   `)
   db.run("CREATE INDEX IF NOT EXISTS idx_messages_agent ON messages(agent_name, id)")
-  db.run("PRAGMA user_version = 1")
+  db.run(`
+    CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      path TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+  `)
+  db.run("PRAGMA user_version = 2")
   return db
 }
 
@@ -117,5 +125,74 @@ export async function loadMessages(agentName: string, limit = 500): Promise<Chat
   } catch (error) {
     console.error(`[session-store] 加载会话失败: ${error}`)
     return []
+  }
+}
+
+// ===== 项目（Project）管理 =====
+
+/** 项目：用户添加的本地文件夹，Agent 团队在该目录下工作 */
+export interface Project {
+  id: number
+  name: string
+  path: string
+  created_at: number
+}
+
+/** 把 sql.js 的查询结果行（列名数组 + 值二维数组）转成对象数组 */
+function rowsToObjects(res: { columns: string[]; values: unknown[][] }[]): Record<string, unknown>[] {
+  if (!res.length) return []
+  const { columns, values } = res[0]
+  return values.map((row) => {
+    const obj: Record<string, unknown> = {}
+    columns.forEach((col, i) => {
+      obj[col] = row[i]
+    })
+    return obj
+  })
+}
+
+/** 列出所有项目（按创建顺序） */
+export async function listProjects(): Promise<Project[]> {
+  try {
+    const database = await getDb()
+    const res = database.exec("SELECT id, name, path, created_at FROM projects ORDER BY id ASC")
+    return rowsToObjects(res) as unknown as Project[]
+  } catch (error) {
+    console.error(`[session-store] 加载项目失败: ${error}`)
+    return []
+  }
+}
+
+/** 添加项目；同名路径重复时返回错误 */
+export async function addProject(name: string, filePath: string): Promise<{ ok: boolean; project?: Project; error?: string }> {
+  const trimmedName = name.trim()
+  const trimmedPath = filePath.trim()
+  if (!trimmedName || !trimmedPath) return { ok: false, error: "项目名和路径不能为空" }
+  try {
+    const database = await getDb()
+    const exist = database.exec("SELECT id FROM projects WHERE path = ?", [trimmedPath])
+    if (exist.length && exist[0].values.length) return { ok: false, error: "该项目路径已存在" }
+    database.run("INSERT INTO projects (name, path) VALUES (?, ?)", [trimmedName, trimmedPath])
+    persist(database)
+    const res = database.exec(
+      "SELECT id, name, path, created_at FROM projects WHERE path = ?",
+      [trimmedPath]
+    )
+    const project = rowsToObjects(res)[0] as unknown as Project
+    return { ok: true, project }
+  } catch (error) {
+    console.error(`[session-store] 添加项目失败: ${error}`)
+    return { ok: false, error: String(error) }
+  }
+}
+
+/** 删除项目 */
+export async function deleteProject(id: number): Promise<void> {
+  try {
+    const database = await getDb()
+    database.run("DELETE FROM projects WHERE id = ?", [id])
+    persist(database)
+  } catch (error) {
+    console.error(`[session-store] 删除项目失败: ${error}`)
   }
 }
