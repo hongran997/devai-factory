@@ -64,7 +64,16 @@ export function createDelegateTool(options: DelegateToolOptions) {
           const message = ev.error instanceof Error ? ev.error.message : String(ev.error)
           toolLogs.push({ type: "tool-error", toolName: ev.toolName, error: message })
         } else if (ev.type === "error") {
-          return { title: `Agent ${agentName} 执行出错`, output: `错误：${ev.error.message}` }
+          // 致命错误：把已收集的回复和工具日志一起带回，方便 Leader 判断干到哪一步挂的
+          return {
+            title: `Agent ${agentName} 执行出错`,
+            output: {
+              agentName,
+              error: ev.error.message,
+              reply: replyChunks.join(""),
+              toolLogs,
+            },
+          }
         }
       }
 
