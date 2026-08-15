@@ -1,6 +1,6 @@
 # DevAI Factory
 
-多角色 AI Agent 桌面应用（Electron + openagent）。Team Leader 负责纯对话，Developer 额外具备读/写/编辑文件与执行命令的工具能力。
+多角色 AI Agent 桌面应用（Electron + openagent）。Team Leader 负责拆解任务并委派给子 Agent，Developer / Tester 具备读/写/编辑文件与执行命令的工具能力。
 
 ## 工具调用链路
 
@@ -22,7 +22,7 @@ sequenceDiagram
     Preload->>Main: ipcRenderer.invoke("chat-stream")
     Main->>Main: agentRegistry.get(agentName)
     Main->>SDK: stream({ system, messages, tools?, maxSteps, workingDirectory })
-    Note right of Main: 仅 DEVELOPER 注入 tools、maxSteps=20、workingDirectory=项目根
+    Note right of Main: DEVELOPER / TESTER 注入 tools、maxSteps=20；TEAM_LEADER 注入 call_agent、maxSteps=10
     SDK->>LLM: 发起 LLM 请求（chat/completions）
     end
 
@@ -45,9 +45,64 @@ sequenceDiagram
 链路要点：
 
 - **preload 桥接层**：渲染进程无法直接访问 Node/IPC，[src/preload/index.ts](src/preload/index.ts) 用 `contextBridge` 把 `electronAPI` 暴露给页面，`sendChat` 转发请求、`onChatDelta`/`onChatError` 订阅增量与错误。
-- **发起请求**：页面经 `electronAPI.sendChat` → preload `ipcRenderer.invoke("chat-stream")` 把消息交给主进程；主进程从 Agent 注册表取角色配置，只有 `DEVELOPER` 会带上 `tools`、`maxSteps`、`workingDirectory`。
-- **工具循环**：模型需要动手时发出 `tool-call`，主进程在项目根目录执行对应工具，`tool-result` 回填后模型继续生成，直到步数用尽或输出最终文本。
+- **发起请求**：页面经 `electronAPI.sendChat` → preload `ipcRenderer.invoke("chat-stream")` 把消息交给主进程；主进程从 Agent 注册表取角色配置，`DEVELOPER`/`TESTER` 带上 `tools`、`maxSteps=20`，`TEAM_LEADER` 带上 `call_agent` 委派工具、`maxSteps=10`。
+- **工具循环**：模型需要动手时发出 `tool-call`，AI SDK 自动调用对应工具的 `execute` 在项目根目录执行，`tool-result` 回填后模型继续生成，直到步数用尽或输出最终文本。
 - **流式返回**：主进程 `webContents.send("chat-delta")` → preload `onChatDelta` 回调 → 聊天气泡边生成边填充。
+
+## Agent 工具循环机制
+
+Agent 的"多步执行"由三层循环支撑，从"总开关"到"角色配置"再到"委派子循环"：
+
+### 第一层：循环总开关（stopWhen）
+
+所有 Agent 的请求都经 [packages/openagent/src/llm/llm-client.ts](packages/openagent/src/llm/llm-client.ts) 的 `stream()` 发出，工具循环由这一行控制：
+
+```ts
+stopWhen: isStepCount(input.maxSteps ?? 10)
+```
+
+- AI SDK v7 已移除 `maxSteps` 参数，改用 `stopWhen` + `isStepCount`；
+- `isStepCount` 是 AI SDK 导出的**工厂函数**：传入步数 N，返回一个"判断函数"，AI SDK 在每步结束时询问"到 N 步了吗？"——到了就停，没到就继续；
+- 默认 `isStepCount(1)` 只会执行一轮工具调用（工具执行后模型不再继续总结），因此必须显式设大。
+
+### 第二层：角色步数配置（maxSteps）
+
+主进程 [src/main/index.ts](src/main/index.ts) 按角色注入不同工具与循环上限：
+
+| Agent | 工具 | maxSteps | 原因 |
+|---|---|---|---|
+| DEVELOPER | builtinTools（读/写/编辑/命令） | 20 | 反复"看代码→改→跑测试"，活多 |
+| TESTER | builtinTools | 20 | 反复"写测试→跑→修→再跑" |
+| TEAM_LEADER | call_agent（仅委派） | 10 | 只拆任务、派活，不亲自动手 |
+
+### 第三层：Leader 委派的子循环（俄罗斯套娃）
+
+[src/agent/delegate-tool.ts](src/agent/delegate-tool.ts) 的 `call_agent` 工具在 `execute` 里会**再发起一次 `stream()`**（`maxSteps: 20`）：子 Agent 用自己的 systemPrompt + 工具跑自己的循环，结束后把回复与工具日志打包返回给 Leader，Leader 拿到结果继续自己的循环——循环里套循环。
+
+```mermaid
+flowchart TB
+    subgraph L1["第一层：总开关 stream()（stopWhen: isStepCount）"]
+        SDK["AI SDK 工具循环"] -->|tool-call| EXEC["自动调用工具 execute"]
+        EXEC -->|tool-result 回填| SDK
+        SDK -->|isStepCount 触发| FIN["循环结束"]
+    end
+    subgraph L2["第二层：角色配置 maxSteps"]
+        DEV["DEVELOPER / TESTER → maxSteps 20"]
+        LEAD["TEAM_LEADER → maxSteps 10"]
+    end
+    subgraph L3["第三层：Leader 委派子循环"]
+        CALL["Leader 调用 call_agent"] --> SUB["子 Agent 自己的 stream（maxSteps 20）"]
+        SUB -->|reply + toolLogs| CALL
+    end
+```
+
+### 工具真正执行的位置
+
+模型发出 `tool-call` 事件后，**由 AI SDK 内部自动找到对应工具并调用它的 `execute`**，项目代码里没有显式"调用工具"的代码：
+
+- 每个工具的真实实现定义在 [packages/openagent/src/tool/builtin/](packages/openagent/src/tool/builtin/)（如 bash 工具的 `execute` 内部执行 `execAsync`）；
+- [packages/openagent/src/tool/define.ts](packages/openagent/src/tool/define.ts) 的 `toAITool` 把这些 `execute` 注册进 AI SDK 的工具表；
+- 执行结果作为 `tool-result` 事件：① 回填给模型继续循环；② 发到主进程 `for await`，经 `webContents.send("chat-tool")` 广播给界面展示工具日志。
 
 ## 会话持久化与数据库选型
 
