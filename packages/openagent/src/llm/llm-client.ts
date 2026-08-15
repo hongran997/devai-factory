@@ -35,6 +35,8 @@ export interface LLMStreamInput {
   tools?: ToolDefinition[]
   /** 工具循环最大步数，默认 10 */
   maxSteps?: number
+  /** 请求失败重试次数（网络错误/5xx/429 可重试），默认 2 */
+  maxRetries?: number
   /** 工具默认工作目录（bash 等工具的 cwd 基准） */
   workingDirectory?: string
 }
@@ -90,30 +92,69 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
     throw new Error(`[openagent] Provider "${provider.id}" 未配置模型`)
   }
 
-  const result = streamText({
-    // 必须用 chat() 走 Chat Completions API（/v1/chat/completions）：
-    // provider 默认调用走 OpenAI Responses API（/v1/responses），DeepSeek 等
-    // OpenAI 兼容服务商不支持，会导致工具调用失效/行为异常
-    model: client.chat(modelId),
-    system: input.system,
-    messages: input.messages,
-    temperature: input.temperature,
-    // 模型可调用的工具（转成 AI SDK 的 Tool 字典格式）
-    ...(input.tools?.length
-      ? {
-          tools: await toAITools(input.tools, {
-            workingDirectory: input.workingDirectory,
-          }),
-        }
-      : {}),
-    // 工具循环停止条件：最多跑 maxSteps 步（AI SDK v7 已移除 maxSteps，
-    // 改用 stopWhen + isStepCount；默认 isStepCount(1) 只会执行一轮工具调用，
-    // 必须显式设大，否则工具执行后模型不会继续总结）
-    stopWhen: isStepCount(input.maxSteps ?? 10),
-  })
+  // 请求失败自动重试（借鉴 agent-swarms 的 AgentLoop 容错能力，保持最小实现）：
+  // - 可重试错误：429 限流、5xx 服务端错误、网络类错误（fetch failed / 连接断开等）
+  // - 不可重试：401/403 等鉴权错误、参数错误，重试也没用
+  const maxRetries = input.maxRetries ?? 2
+  const RATE_LIMIT_BASE_DELAY_MS = 2000
 
-  const fullStream = await result
-  console.log(`[openagent] 请求已发出: provider=${provider.id}, model=${modelId}`)
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  function isRateLimitError(error: unknown): boolean {
+    const status = (error as { statusCode?: number } | null)?.statusCode
+    if (status === 429) return true
+    const message = error instanceof Error ? error.message : String(error)
+    return /429|too many requests|rate limit/i.test(message)
+  }
+
+  function isRetryableError(error: unknown): boolean {
+    const status = (error as { statusCode?: number } | null)?.statusCode
+    if (status === 429 || (status != null && status >= 500 && status < 600)) return true
+    const message = error instanceof Error ? error.message : String(error)
+    return /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|socket hang up|network/i.test(message)
+  }
+
+  // 发起请求并自动重试。只覆盖"发起阶段"的错误；流中途断连不在本轮范围。
+  async function createStream() {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const result = streamText({
+          // 必须用 chat() 走 Chat Completions API（/v1/chat/completions）：
+          // provider 默认调用走 OpenAI Responses API（/v1/responses），DeepSeek 等
+          // OpenAI 兼容服务商不支持，会导致工具调用失效/行为异常
+          model: client.chat(modelId),
+          system: input.system,
+          messages: input.messages,
+          temperature: input.temperature,
+          // 模型可调用的工具（转成 AI SDK 的 Tool 字典格式）
+          ...(input.tools?.length
+            ? {
+                tools: await toAITools(input.tools, {
+                  workingDirectory: input.workingDirectory,
+                }),
+              }
+            : {}),
+          // 工具循环停止条件：最多跑 maxSteps 步（AI SDK v7 已移除 maxSteps，
+          // 改用 stopWhen + isStepCount；默认 isStepCount(1) 只会执行一轮工具调用，
+          // 必须显式设大，否则工具执行后模型不会继续总结）
+          stopWhen: isStepCount(input.maxSteps ?? 10),
+        })
+        const fullStream = await result
+        console.log(`[openagent] 请求已发出: provider=${provider.id}, model=${modelId}`)
+        return fullStream
+      } catch (error) {
+        if (attempt >= maxRetries || !isRetryableError(error)) throw error
+        // 限流错误等待更久（退避随次数递增），普通网络错误短退避
+        const delayMs = (isRateLimitError(error) ? RATE_LIMIT_BASE_DELAY_MS : 1000) * (attempt + 1)
+        console.log(
+          `[openagent] 请求失败（第 ${attempt + 1} 次），${delayMs}ms 后重试: ${error instanceof Error ? error.message : String(error)}`
+        )
+        await sleep(delayMs)
+      }
+    }
+  }
+
+  const fullStream = await createStream()
 
   async function* convertStream(): AsyncIterable<LLMStreamEvent> {
     try {
