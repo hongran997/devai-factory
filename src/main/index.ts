@@ -227,6 +227,15 @@ function registerIpcHandlers(): void {
               toolName: ev.toolName,
               result: ev.result,
             })
+          } else if (ev.type === "tool-error") {
+            const message = ev.error instanceof Error ? ev.error.message : String(ev.error)
+            console.log(`[chat-stream] 工具失败: ${ev.toolName} -> ${message}`)
+            event.sender.send("chat-tool", {
+              type: "tool-error",
+              toolCallId: ev.toolCallId,
+              toolName: ev.toolName,
+              error: message,
+            })
           } else if (ev.type === "finish") {
             console.log(`[chat-stream] 流结束: ${ev.finishReason}`)
           } else if (ev.type === "error") {

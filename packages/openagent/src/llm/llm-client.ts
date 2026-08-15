@@ -48,6 +48,7 @@ export type LLMStreamEvent =
   | { type: "error"; error: Error }
   | { type: "tool-call"; toolCallId: string; toolName: string; args: unknown }
   | { type: "tool-result"; toolCallId: string; toolName: string; result: unknown }
+  | { type: "tool-error"; toolCallId: string; toolName: string; error: unknown }
 
 /**
  * 发起 LLM 流式请求
@@ -157,6 +158,23 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
   const fullStream = await createStream()
 
   async function* convertStream(): AsyncIterable<LLMStreamEvent> {
+    // 工具调用账本：tool-call 记一笔，tool-result / tool-error 划掉；
+    // 流结束时还没划掉的，就是结果丢失的孤儿调用
+    const pendingToolCalls = new Map<string, string>() // toolCallId -> toolName
+
+    // 清点孤儿：把还在账本上的工具调用标记为失败（工具可能执行了，但结果没回来）
+    function* recoverOrphanToolCalls(): Iterable<LLMStreamEvent> {
+      for (const [toolCallId, toolName] of pendingToolCalls) {
+        yield {
+          type: "tool-error",
+          toolCallId,
+          toolName,
+          error: new Error("工具执行结果因流中断丢失（孤儿调用），视为失败"),
+        }
+      }
+      pendingToolCalls.clear()
+    }
+
     try {
       for await (const part of fullStream.fullStream) {
         switch (part.type) {
@@ -164,6 +182,7 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
             yield { type: "text-delta", text: part.text ?? "" }
             break
           case "tool-call":
+            pendingToolCalls.set(part.toolCallId, part.toolName)
             yield {
               type: "tool-call",
               toolCallId: part.toolCallId,
@@ -173,6 +192,7 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
             }
             break
           case "tool-result":
+            pendingToolCalls.delete(part.toolCallId)
             yield {
               type: "tool-result",
               toolCallId: part.toolCallId,
@@ -181,12 +201,26 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
               result: part.output,
             }
             break
+          case "tool-error":
+            // AI SDK 工具执行失败时也会发 tool-error，直接划掉账本并转发
+            pendingToolCalls.delete(part.toolCallId)
+            yield {
+              type: "tool-error",
+              toolCallId: part.toolCallId,
+              toolName: part.toolName,
+              error: part.error,
+            }
+            break
           case "finish":
             yield { type: "finish", finishReason: part.finishReason ?? "unknown" }
             break
         }
       }
+      // 正常流结束后清点孤儿（保险：理论上 AI SDK 不会残留，防御异常）
+      yield* recoverOrphanToolCalls()
     } catch (error) {
+      // 流中断（网络断开等）：先清点孤儿，再报错
+      yield* recoverOrphanToolCalls()
       yield {
         type: "error",
         error: error instanceof Error ? error : new Error(String(error)),

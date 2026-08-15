@@ -60,6 +60,9 @@ export function createDelegateTool(options: DelegateToolOptions) {
           toolLogs.push({ type: "tool-call", toolName: ev.toolName, args: ev.args })
         } else if (ev.type === "tool-result") {
           toolLogs.push({ type: "tool-result", toolName: ev.toolName, result: ev.result })
+        } else if (ev.type === "tool-error") {
+          const message = ev.error instanceof Error ? ev.error.message : String(ev.error)
+          toolLogs.push({ type: "tool-error", toolName: ev.toolName, error: message })
         } else if (ev.type === "error") {
           return { title: `Agent ${agentName} 执行出错`, output: `错误：${ev.error.message}` }
         }

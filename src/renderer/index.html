@@ -428,6 +428,11 @@
       color: #3fc878;
     }
 
+    .tool-card.error .tool-status {
+      background: rgba(230, 80, 80, 0.15);
+      color: #e65050;
+    }
+
     .tool-card .tool-name {
       flex-shrink: 0;
       font-weight: 600;
@@ -768,6 +773,7 @@
       if (!data || typeof data !== "object") return
       if (data.type === "tool-call") addToolCall(data)
       else if (data.type === "tool-result") finishToolCall(data)
+      else if (data.type === "tool-error") failToolCall(data)
     })
 
     // 订阅主进程推送的错误回调
@@ -847,6 +853,23 @@
       label.textContent = "结果"
       const pre = document.createElement("pre")
       pre.textContent = prettyJson(data.result)
+      detail.appendChild(label)
+      detail.appendChild(pre)
+      messageListEl.scrollTop = messageListEl.scrollHeight
+    }
+
+    // 收到 tool-error（含孤儿调用恢复）：把对应卡片标记为失败
+    function failToolCall(data) {
+      const card = toolCards.get(data.toolCallId)
+      if (!card) return
+      card.classList.add("error")
+      card.querySelector(".tool-status").textContent = "失败"
+      const detail = card.querySelector(".tool-detail")
+      const label = document.createElement("div")
+      label.className = "tool-label"
+      label.textContent = "错误"
+      const pre = document.createElement("pre")
+      pre.textContent = data.error
       detail.appendChild(label)
       detail.appendChild(pre)
       messageListEl.scrollTop = messageListEl.scrollHeight
