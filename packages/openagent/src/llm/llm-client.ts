@@ -182,6 +182,7 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
     let continueCount = 0
     let assistantHistory = "" // 已生成的完整文本（跨续写轮累积，作为续写上下文）
     let messages: ChatMessage[] = input.messages
+    let lastContinueReason: "length" | "max-steps" | null = null // 最近一次续写的原因（决定续写提示语）
 
     while (true) {
       let fullStream: Awaited<ReturnType<typeof createStream>>
@@ -237,10 +238,22 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
               }
               break
             case "finish":
-              // 输出被截断且还有续写额度 → 下一轮续写；否则记录最终结束原因
-              if (part.finishReason === "length" && continueCount < MAX_CONTINUE) {
-                continueCount++
-                shouldContinue = true
+              // 两种"话没说完"的情形会触发续写；否则记录最终结束原因：
+              // 1) length：输出被截断
+              // 2) max-steps（简化版 B2）：步数用尽但模型已有输出、还没给出总结
+              if (continueCount < MAX_CONTINUE) {
+                const reason = part.finishReason ?? "unknown"
+                if (reason === "length") {
+                  continueCount++
+                  shouldContinue = true
+                  lastContinueReason = "length"
+                } else if (reason === "max-steps" && assistantHistory.trim().length > 0) {
+                  continueCount++
+                  shouldContinue = true
+                  lastContinueReason = "max-steps"
+                } else {
+                  finalFinishReason = reason
+                }
               } else {
                 finalFinishReason = part.finishReason ?? "unknown"
               }
@@ -264,11 +277,17 @@ export async function stream(input: LLMStreamInput): Promise<AsyncIterable<LLMSt
         return
       }
 
-      // 续写：把已生成文本作为 assistant 消息回填，追加"请继续"
+      // 续写：把已生成文本作为 assistant 消息回填，再按原因发不同的"继续"提示
       messages = [
         ...input.messages,
         { role: "assistant", content: assistantHistory },
-        { role: "user", content: "你刚才的回复被截断了，请接着刚才的内容继续输出。" },
+        {
+          role: "user",
+          content:
+            lastContinueReason === "max-steps"
+              ? "你的步骤额度已用完但工作尚未收尾：请基于以上已完成的内容，直接给出最终结论与总结，不要再调用新工具。"
+              : "你刚才的回复被截断了，请接着刚才的内容继续输出。",
+        },
       ]
     }
   }
